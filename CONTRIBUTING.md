@@ -22,14 +22,14 @@ deterministic testbed suite, the integration tests and the build; every merge to
 `gate passed` check:
 
 ```bash
-uv run --locked ruff check src tests tools testbed
-uv run --locked ruff format --check src tests tools testbed
+uv run --locked ruff check src tests testbed
+uv run --locked ruff format --check src tests testbed
 uv run --locked mypy
-uv run --locked python tools/suppressions.py
+uv run --locked suppression-review lint
 uv run --locked pytest -n 8
 ```
 
-`tools/suppressions.py` checks how CodeQL suppression comments are written; see
+`suppression-review lint` checks how CodeQL suppression comments are written; see
 [Code scanning](#code-scanning). `-n 8` runs the tests in eight processes; CI leaves it out and runs
 them one after another.
 
@@ -86,27 +86,30 @@ not only on the lines a pull request changes.
   own directly above the line the finding is on, naming the rule and then saying why the finding
   stays: `# codeql[py/rule-id] reason`. Two findings on one line get a marker each in the same
   comment: `# codeql[py/one] codeql[py/two] reason`.
-- `tools/suppressions.py`, which the gate's `lint` job runs, refuses every other spelling: a list
+- `suppression-review lint`, which the gate's `lint` job runs, refuses every other spelling: a list
   in one marker, a rule in upper case, a marker after code on its line or with a blank line or
   another comment under it, a missing reason, `lgtm` in any form and a `noqa` without codes. The
   last two suppress more than they appear to: CodeQL reads a bare `noqa` as a suppression of every
   rule on its line, so name the ruff codes after it (`# noqa: F401`).
 - A pull request that adds, changes or removes a suppression gets a review thread on it from the
-  workflow, naming the rule, its severity and the reason, and one comment that lists what the
-  pull request suppresses. Resolve the thread once the suppression is accepted: a pull request with
-  an open thread cannot be merged. A thread whose suppression is no longer in the pull request is
-  deleted again, unless somebody answered in it or resolved it.
+  `suppressions` workflow, naming the rule and the reason, and one comment that lists them all.
+  Resolve the thread once the suppression is accepted: a pull request with an open thread cannot be
+  merged. A thread whose suppression is no longer in the pull request is deleted again, unless
+  somebody answered in it or resolved it.
+- A suppression under which CodeQL no longer finds anything fails `code scanning passed` too. It is
+  removed.
 - A finding in a workflow cannot be suppressed, because CodeQL has no suppression query for GitHub
   Actions. It is fixed.
 - On `main` and on the weekly run, the alert of every suppressed finding is dismissed in the
   Security tab with the reason from its comment, and opened again once the code no longer
   suppresses it.
-- A pull request from a fork that adds, changes or removes a suppression fails the check, as does
-  every one while a suppression anywhere in the code is to be warned about: the workflow's token may
-  not write to such a pull request, and the review fails rather than leave a suppression unseen. A
-  maintainer then takes the change over on a branch of this repository.
+- A pull request from a fork gets the same review. Its author may resolve the threads too, so on
+  such a pull request a resolved thread is no approval: the maintainer reads the comment that lists
+  the suppressions before merging.
 
-The scripts are in `tools/`, with their tests in `tests/tools/`.
+The two workflows and the lint use
+[suppression-review](https://github.com/mfrnd/suppression-review), whose README says when exactly a
+suppression gets a thread.
 
 ## Security
 

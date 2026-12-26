@@ -10,7 +10,8 @@
 # **uv: the lock file only.** pyproject.toml states what the package accepts and is changed by a
 # person; the updates move the tree uv.lock pins inside those bounds, which is what CI and the
 # image install. uv itself is in that tree, as the `ci` group: its locked version is the uv of
-# every workflow and the uv the image is built with.
+# the workflows and the uv the image is built with. Only the actions of `mfrnd/suppression-review`
+# bring their own.
 #
 # **Actions: commit pins.** The workflows pin each action by commit with its release beside it;
 # Dependabot moves both together.

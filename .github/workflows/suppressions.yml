@@ -1,0 +1,42 @@
+# Opens a review thread on every CodeQL suppression a pull request adds or takes away.
+#
+# **No suppression arrives unseen**: each thread names the rule and the reason, one comment on the
+# pull request lists them all, and the ruleset on main holds the merge until every thread is
+# resolved. With nothing to report it writes nothing. The action is from `mfrnd/suppression-review`,
+# whose README has the details.
+#
+# **`pull_request_target`, so that a pull request from a fork is reviewed too**: the workflow runs
+# as it is on main, with a token that may write to pull requests, whatever the pull request
+# changes. So it must never check out, install or run anything from the pull request; the action
+# only fetches the files and reads them as text. GitHub blocks this event unless a policy allows
+# it: the one under Settings, Actions, Policies names this file, so it cannot be renamed alone.
+#
+# **`edited`** is for a pull request that is pointed at another branch, which changes what it adds.
+
+name: suppressions
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: suppressions-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  # `pull-requests: write` opens the threads, deletes the ones whose suppression is gone and writes
+  # the comment.
+  review:
+    name: suppressions reviewed
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: mfrnd/suppression-review/review@ccd390fd75c706e95773d615f6fd158f8674f06e # v0.1.0
+        with:
+          threads-for-removed: "true"
