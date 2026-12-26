@@ -2676,6 +2676,7 @@ def create_mcp_server(
         name: str | None = None,
         description: str | None = None,
         description_format: DescriptionFormat = "markdown",
+        instruction_manual_file_name: str | None = None,
     ) -> str:
         """Update an equipment item.
 
@@ -2687,9 +2688,18 @@ def create_mcp_server(
                 "html" and give it back as "html".
             description_format: How the description is given: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
+            instruction_manual_file_name: Name of a manual that file_upload stored in the group
+                equipmentmanuals; "" takes it off.
         """
         async with _get_client() as client:
-            return await equipment_update(client, equipment, name, description, description_format)
+            return await equipment_update(
+                client,
+                equipment,
+                name,
+                description,
+                description_format,
+                instruction_manual_file_name=instruction_manual_file_name,
+            )
 
     # --------------------------------------------------------------- Calendar
 
@@ -2749,13 +2759,13 @@ def create_mcp_server(
                 client, group, file_name, force_picture, best_fit_width, best_fit_height
             )
 
-    @tool(ADDITIVE)
+    @tool(ADDITIVE, "stock", "product", "recipe", "equipment")
     async def file_upload_tool(group: str, file_name: str, content_base64: str) -> dict:
         """Upload a file for Grocy to store, e.g. a product picture.
 
-        This only stores the file. It shows once its name is set in a record with entity_update:
-        picture_file_name of products or recipes, instruction_manual_file_name of equipment. A
-        name that is already taken in the group is refused.
+        This only stores the file. It shows once its name is set in a record:
+        `picture_file_name` of product_update or recipe_update, `instruction_manual_file_name`
+        of equipment_update. A name that is already taken in the group is refused.
 
         Args:
             group: Grocy file group, e.g. productpictures or recipepictures.
@@ -2971,8 +2981,9 @@ def create_mcp_server(
     async def entity_create_tool(entity: str, data: JsonObject) -> str:
         """Create a new object of any Grocy entity type.
 
-        Prefer the create command of the entity's own group where there is one, such as
-        recipe_create or chore_create.
+        Use the create command of the entity's own group where there is one, such as
+        product_create, recipe_create or chore_create: it checks what is given, which Grocy
+        hardly does.
 
         Args:
             entity: Entity type name (e.g. 'products', 'locations', 'tasks').
@@ -2993,9 +3004,13 @@ def create_mcp_server(
 
         Only the fields given in `data` change; other fields are left as-is. Read-only views
         such as 'stock' (listed by entity_list) cannot be updated; use the stock_* tools for
-        stock. A 'userfields' key is rejected: use entity_set_userfields for userfields. Prefer
-        the update command of the entity's own group where there is one, such as
-        shopping_list_update for an item on a shopping list, task_update or chore_update.
+        stock. A 'userfields' key is rejected: use entity_set_userfields for userfields. This
+        reaches every record in Grocy without the checks of the other tools, so use the update
+        command of the entity's own group where there is one, such as shopping_list_update for
+        an item on a shopping list, task_update, chore_update, product_update or
+        recipe_update_ingredient. What is left to this one are settings that those do not have.
+        Changing qu_id_stock of a product converts its amounts everywhere but in
+        min_stock_amount.
 
         Args:
             entity: Entity type name (e.g. 'products', 'locations').
@@ -3014,8 +3029,12 @@ def create_mcp_server(
     async def entity_delete_tool(entity: str, obj_id: int) -> str:
         """Delete a Grocy entity object by its ID. This cannot be undone.
 
-        Prefer the command of the entity's own group where there is one, such as task_delete,
-        shopping_list_remove or shopping_list_delete.
+        This reaches every record in Grocy, and Grocy does not check whether others use it. So
+        use the command of the entity's own group where there is one, such as task_delete,
+        shopping_list_delete, recipe_delete or product_remove_barcode, and retire a product,
+        chore, battery, location, store or unit rather than delete it, with `active` of its
+        update command: deleting a product also deletes its stock, its history and its place in
+        every recipe, and deleting a chore or battery its history.
 
         Args:
             entity: Entity type name (e.g. 'products', 'locations').

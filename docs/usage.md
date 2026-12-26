@@ -119,6 +119,11 @@ whose user may edit master data.
    pack as one piece
 4. `product_add_barcode("Eggs", "4006381333931", amount=1, unit="Pack")` — the barcode on the pack
 
+### "Give this recipe a picture"
+
+1. `file_upload("recipepictures", "banana-bread.jpg", ...)` — store the file
+2. `recipe_update("Banana Bread", picture_file_name="banana-bread.jpg")` — show it with the recipe
+
 ### "These two products are the same"
 
 1. Ask the user which product to keep; printed Grocycode labels of the other one and of its stock
@@ -301,6 +306,6 @@ grocy --json discover candidates products milk
 # Any entity
 grocy entity list stock_log --query product_id=12 --query 'amount>1' --order id:desc --limit 10
 grocy --json entity details product_barcodes 3
-grocy entity update locations 3 '{"description":"Top shelf"}'
+grocy entity update products 12 '{"calories":64}'
 grocy entity set-userfields products 12 '{"notes":"Prefer paprika"}'
 ```

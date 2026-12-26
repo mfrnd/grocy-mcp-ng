@@ -4076,12 +4076,27 @@ def cmd_equipment_update(
             ),
         ),
     ] = "markdown",
+    instruction_manual_file_name: str | None = typer.Option(
+        None,
+        "--instruction-manual-file-name",
+        help=(
+            'Name of a manual that file_upload stored in the group equipmentmanuals; "" takes '
+            "it off."
+        ),
+    ),
 ) -> None:
     """Update an equipment item."""
 
     async def _inner():
         async with _client() as client:
-            return await equipment_update(client, equipment, name, description, description_format)
+            return await equipment_update(
+                client,
+                equipment,
+                name,
+                description,
+                description_format,
+                instruction_manual_file_name=instruction_manual_file_name,
+            )
 
     _exec(_inner())
 
@@ -4217,8 +4232,8 @@ def cmd_file_upload(
 ) -> None:
     """Upload a file for Grocy to store, e.g. a product picture.
 
-    This only stores the file. It shows once its name is set in a record with entity_update:
-    picture_file_name of products or recipes, instruction_manual_file_name of equipment. A
+    This only stores the file. It shows once its name is set in a record: `picture_file_name`
+    of product_update or recipe_update, `instruction_manual_file_name` of equipment_update. A
     name that is already taken in the group is refused.
     """
     content_base64 = _read_file_base64(path)
@@ -4608,8 +4623,9 @@ def cmd_entity_create(
 ) -> None:
     """Create a new object of any Grocy entity type.
 
-    Prefer the create command of the entity's own group where there is one, such as
-    recipe_create or chore_create.
+    Use the create command of the entity's own group where there is one, such as
+    product_create, recipe_create or chore_create: it checks what is given, which Grocy hardly
+    does.
     """
     parsed = _json_object(data, "data")
 
@@ -4640,11 +4656,14 @@ def cmd_entity_update(
 ) -> None:
     """Update an existing Grocy entity object by its ID.
 
-    Only the fields given in DATA change; other fields are left as-is. Read-only views
-    such as 'stock' (listed by entity_list) cannot be updated; use the stock_* tools for
-    stock. A 'userfields' key is rejected: use entity_set_userfields for userfields. Prefer
-    the update command of the entity's own group where there is one, such as
-    shopping_list_update for an item on a shopping list, task_update or chore_update.
+    Only the fields given in DATA change; other fields are left as-is. Read-only views such as
+    'stock' (listed by entity_list) cannot be updated; use the stock_* tools for stock. A
+    'userfields' key is rejected: use entity_set_userfields for userfields. This reaches every
+    record in Grocy without the checks of the other tools, so use the update command of the
+    entity's own group where there is one, such as shopping_list_update for an item on a
+    shopping list, task_update, chore_update, product_update or recipe_update_ingredient. What
+    is left to this one are settings that those do not have. Changing qu_id_stock of a product
+    converts its amounts everywhere but in min_stock_amount.
     """
     parsed = _json_object(data, "data")
 
@@ -4664,8 +4683,12 @@ def cmd_entity_delete(
 ) -> None:
     """Delete a Grocy entity object by its ID. This cannot be undone.
 
-    Prefer the command of the entity's own group where there is one, such as task_delete,
-    shopping_list_remove or shopping_list_delete.
+    This reaches every record in Grocy, and Grocy does not check whether others use it. So use
+    the command of the entity's own group where there is one, such as task_delete,
+    shopping_list_delete, recipe_delete or product_remove_barcode, and retire a product, chore,
+    battery, location, store or unit rather than delete it, with `active` of its update
+    command: deleting a product also deletes its stock, its history and its place in every
+    recipe, and deleting a chore or battery its history.
     """
 
     async def _inner():

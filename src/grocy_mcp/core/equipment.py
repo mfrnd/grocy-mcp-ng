@@ -16,6 +16,7 @@ from grocy_mcp.core.descriptions import (
 )
 from grocy_mcp.core.reference_data import format_details
 from grocy_mcp.core.resolve import resolve_entity
+from grocy_mcp.core.utils import changes_text, require_name
 
 
 async def equipment_list(
@@ -94,6 +95,7 @@ async def equipment_create(
     description_format: DescriptionFormat = "html",
 ) -> str:
     """Create an equipment item, the description given in `description_format`."""
+    name = require_name(name)
     data: dict[str, object] = {"name": name}
     if description:
         data["description"] = await in_converter_thread(
@@ -109,15 +111,22 @@ async def equipment_update(
     name: str | None = None,
     description: str | None = None,
     description_format: DescriptionFormat = "html",
+    instruction_manual_file_name: str | None = None,
 ) -> str:
     """Update an equipment item, the description given in `description_format`."""
     equipment_id = await resolve_entity(client, "equipment", equipment)
     data: dict[str, object] = {}
+    changes: dict[str, object] = {}
     if name is not None:
-        data["name"] = name
+        data["name"] = require_name(name)
+        changes["name"] = f"'{data['name']}'"
     if description is not None:
         data["description"] = await in_converter_thread(
             description_to_grocy, description, description_format
         )
+        changes["description"] = None
+    if instruction_manual_file_name is not None:
+        data["instruction_manual_file_name"] = instruction_manual_file_name
+        changes["instruction_manual_file_name"] = f"'{instruction_manual_file_name}'"
     await client.update_object("equipment", equipment_id, data)
-    return f"Equipment '{equipment}' updated."
+    return f"Equipment '{equipment}' updated: {changes_text(changes)}."
