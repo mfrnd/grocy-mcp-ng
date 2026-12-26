@@ -6,4 +6,4 @@ from __future__ import annotations
 def trial() -> None:
     """Hold one finding, suppressed."""
     # codeql[py/unused-local-variable] a trial of the review, never merged
-    unused = 1  # noqa: F841
+    count = 1  # noqa: F841
