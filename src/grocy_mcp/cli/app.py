@@ -169,7 +169,14 @@ from grocy_mcp.core.system import (
     system_user_list,
     system_user_list_data,
 )
-from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
+from grocy_mcp.core.tasks import (
+    task_complete,
+    task_create,
+    task_delete,
+    task_list,
+    task_undo,
+    task_update,
+)
 from grocy_mcp.core.utils import format_amount, format_due_date, parse_datetime
 from grocy_mcp.core.workflows import (
     workflow_match_products_preview,
@@ -2482,7 +2489,7 @@ def cmd_location_create(
 def cmd_task_list(
     show_done: bool = typer.Option(False, "--show-done", help="Also include completed tasks."),
 ) -> None:
-    """List tasks (to-do items separate from chores).
+    """List tasks (to-do items separate from chores), with the start of each description.
 
     By default shows only incomplete tasks.
     """
@@ -2520,12 +2527,78 @@ def cmd_task_create(
     description: str = typer.Option(
         "", "--description", "-d", help=("Optional longer description or notes.")
     ),
+    category: str | None = typer.Option(
+        None,
+        "--category",
+        help=(
+            "Optional name or ID of a task category, as catalog_list with task_categories "
+            "lists them."
+        ),
+    ),
 ) -> None:
     """Create a new task."""
 
     async def _inner():
         async with _client() as client:
-            return await task_create(client, name, due_date, assigned_to, description)
+            return await task_create(
+                client, name, due_date, assigned_to, description, category=category
+            )
+
+    _exec(_inner())
+
+
+@task_app.command("update")
+def cmd_task_update(
+    task_id: int = typer.Argument(..., help="The task ID (from task_list output)."),
+    name: str | None = typer.Option(None, "--name", help="Optional new name."),
+    due_date: str | None = typer.Option(
+        None, "--due-date", help="Optional new due date in YYYY-MM-DD format."
+    ),
+    assigned_to: int | None = typer.Option(
+        None,
+        "--assigned-to",
+        help=(
+            "Optional ID of the Grocy user to assign the task to, as system_user_list lists "
+            "them. An ID that no user has is refused. Without the permission USERS_READ only "
+            "the key's own ID can be checked, and any other is refused."
+        ),
+    ),
+    description: str | None = typer.Option(
+        None, "--description", help="Optional new description or notes."
+    ),
+    category: str | None = typer.Option(
+        None,
+        "--category",
+        help=(
+            "Optional name or ID of another task category, as catalog_list with "
+            "task_categories lists them."
+        ),
+    ),
+    clear: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--clear",
+            help=(
+                'Name of what to empty, repeatable: "due_date", "assigned_to", "category" or '
+                '"description".'
+            ),
+        ),
+    ] = None,
+) -> None:
+    """Change a task; only the fields given change. To tick it off use task_complete."""
+
+    async def _inner():
+        async with _client() as client:
+            return await task_update(
+                client,
+                task_id,
+                name=name,
+                due_date=due_date,
+                assigned_to=assigned_to,
+                description=description,
+                category=category,
+                clear=clear,
+            )
 
     _exec(_inner())
 

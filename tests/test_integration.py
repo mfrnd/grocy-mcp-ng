@@ -39,6 +39,7 @@ from grocy_mcp.core import (
     recipes,
     shopping,
     stock,
+    tasks,
 )
 from grocy_mcp.exceptions import GrocyValidationError, GrocyVersionError
 from testbed import config as testbed_config
@@ -482,3 +483,19 @@ async def test_chore_undo_takes_back_the_execution_but_not_the_product_consumed(
     state = await _chore(grocy, chore["id"])
     assert (state["last_tracked_time"], state["next_estimated_execution_time"]) == (None, due)
     assert await _held(grocy, "Eggs") == {("Fridge", "unopened"): 4}
+
+
+async def test_task_update_empties_what_clear_names(grocy):
+    task = (await _by_name(grocy, "tasks"))["Wipe fridge shelves"]
+    user = (await grocy.get_current_user())["id"]
+    fields = ("due_date", "category_id", "assigned_to_user_id", "description")
+    await tasks.task_update(
+        grocy, task["id"], due_date="2026-12-30", category="Groceries", assigned_to=user
+    )
+    line = next(row for row in (await tasks.task_list(grocy)).splitlines() if "Wipe" in row)
+    assert "due: 2026-12-30 — category: Groceries — assigned to:" in line
+    await tasks.task_update(
+        grocy, task["id"], clear=["due_date", "category", "assigned_to", "description"]
+    )
+    task = await grocy.get_object("tasks", task["id"])
+    assert [task[field] for field in fields] == [None] * 4

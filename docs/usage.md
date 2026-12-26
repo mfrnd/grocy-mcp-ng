@@ -265,6 +265,7 @@ grocy recipe copy "Spaghetti Bolognese" --name "Vegan Bolognese"
 grocy chore overdue
 grocy chore execute "Vacuum living room"
 grocy chore execute "Water plants" --tracked-time 2026-12-19
+grocy task update 3 --due-date 2026-12-30 --category Kitchen
 
 # Workflow preview/apply
 grocy --json workflow match-products-preview '[{"label":"whole milk","quantity":2}]'

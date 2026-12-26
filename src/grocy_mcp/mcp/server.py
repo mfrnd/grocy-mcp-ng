@@ -151,7 +151,14 @@ from grocy_mcp.core.system import (
     system_info,
     system_user_list,
 )
-from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
+from grocy_mcp.core.tasks import (
+    task_complete,
+    task_create,
+    task_delete,
+    task_list,
+    task_undo,
+    task_update,
+)
 from grocy_mcp.core.utils import NameOrId
 from grocy_mcp.core.workflows import (
     workflow_match_products_preview_data,
@@ -1740,7 +1747,7 @@ def create_mcp_server(
 
     @tool(READ_ONLY)
     async def task_list_tool(show_done: bool = False) -> str:
-        """List tasks (to-do items separate from chores).
+        """List tasks (to-do items separate from chores), with the start of each description.
 
         By default shows only incomplete tasks.
 
@@ -1756,6 +1763,7 @@ def create_mcp_server(
         due_date: str | None = None,
         assigned_to: int | None = None,
         description: str = "",
+        category: NameOrId | None = None,
     ) -> str:
         """Create a new task.
 
@@ -1767,9 +1775,51 @@ def create_mcp_server(
                 permission USERS_READ only the key's own ID can be checked, and any other is
                 refused.
             description: Optional longer description or notes.
+            category: Optional name or ID of a task category, as catalog_list with
+                task_categories lists them.
         """
         async with _get_client() as client:
-            return await task_create(client, name, due_date, assigned_to, description)
+            return await task_create(
+                client, name, due_date, assigned_to, description, category=category
+            )
+
+    @tool(IDEMPOTENT)
+    async def task_update_tool(
+        task_id: int,
+        name: str | None = None,
+        due_date: str | None = None,
+        assigned_to: int | None = None,
+        description: str | None = None,
+        category: NameOrId | None = None,
+        clear: list[str] | None = None,
+    ) -> str:
+        """Change a task; only the fields given change. To tick it off use task_complete.
+
+        Args:
+            task_id: The task ID (from task_list output).
+            name: Optional new name.
+            due_date: Optional new due date in YYYY-MM-DD format.
+            assigned_to: Optional ID of the Grocy user to assign the task to, as
+                system_user_list lists them. An ID that no user has is refused. Without the
+                permission USERS_READ only the key's own ID can be checked, and any other is
+                refused.
+            description: Optional new description or notes.
+            category: Optional name or ID of another task category, as catalog_list with
+                task_categories lists them.
+            clear: Names of what to empty: "due_date", "assigned_to", "category" or
+                "description".
+        """
+        async with _get_client() as client:
+            return await task_update(
+                client,
+                task_id,
+                name=name,
+                due_date=due_date,
+                assigned_to=assigned_to,
+                description=description,
+                category=category,
+                clear=clear,
+            )
 
     @tool(IDEMPOTENT)
     async def task_complete_tool(task_id: int, done_time: str | None = None) -> str:
@@ -1941,7 +1991,7 @@ def create_mcp_server(
 
     # ---------------------------------------------------------------- Catalog
 
-    @tool(READ_ONLY, "stock", "shopping-list", "meal-plan")
+    @tool(READ_ONLY, "stock", "shopping-list", "meal-plan", "task")
     async def catalog_list_tool(entity: str, query: str | None = None) -> list[dict]:
         """List the records of a catalog entity: the shopping lists, stores, units and the like.
 

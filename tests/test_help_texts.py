@@ -33,6 +33,7 @@ DIFFERENT = {
     "product_list.userfields_match": REPEATED,
     "product_list.userfields_contains": REPEATED,
     "chore_create.weekdays": REPEATED,
+    "task_update.clear": REPEATED,
     "entity_list.query": REPEATED,
     "file_upload.content_base64": "the command takes the path of a file instead",
     "file_download.output": "only the command writes a file",

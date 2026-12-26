@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `recipe_create` and `recipe_create_by_name` take `base_servings`, the servings that the amounts
   are for, and `recipe_update` sets `desired_servings` and `base_servings`
 - `print_shopping_list_thermal` takes a `list_id`; it could only print list 1
+- `task_update` changes a task's name, due date, person, description or category, and
+  `task_create` takes a category
 
 ### Changed
 
@@ -37,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The descriptions say what an agent could not know: that amounts are in the product's stock unit,
   that `file_upload` does not yet attach a picture to its product or recipe, and that
   `calendar_sharing_link` creates the link when there is none
+- `task_list` names the category of a task instead of its ID, and shows the start of the
+  description
+- The toolset `task` also offers `catalog_list`, which gives the task categories
 
 ### Fixed
 
