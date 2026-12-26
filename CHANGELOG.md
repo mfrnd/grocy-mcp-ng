@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `meal_plan_update` ticks off a planned meal or changes its servings, day, note or section, which
   took `entity_update` before, and `meal_plan_add` takes a `section_id`. A cooked meal that is not
   ticked off keeps counting for the shopping list
+- `recipe_create` and `recipe_create_by_name` take `base_servings`, the servings that the amounts
+  are for, and `recipe_update` sets `desired_servings` and `base_servings`
 
 ### Changed
 
@@ -29,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   IDs of stores, shopping lists and meal plan sections
 - `meal_plan_list`, `grocy meal-plan summary` and `grocy calendar summary` show for how many
   servings a recipe is planned and mark the meals that are done
+- `recipe_details` shows the desired servings, which `recipe_consume` takes, beside the base
+  servings
 
 ### Fixed
 

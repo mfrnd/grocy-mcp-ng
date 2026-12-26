@@ -144,7 +144,7 @@ class Household:
             result["warnings"].append(
                 f"Not counted for '{recipe_name}', as the amounts are unknown: "
                 f"{', '.join(products)}. The reason: {NO_SERVINGS}. Set both there with "
-                "entity_update on recipes and work it out again."
+                "recipe_update and work it out again."
             )
 
     def _product_name(self, product_id: int) -> str:

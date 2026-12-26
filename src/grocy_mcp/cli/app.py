@@ -1491,9 +1491,10 @@ def cmd_recipe_details(
 ) -> None:
     """Show full details for a recipe: servings, ingredients and description.
 
-    Each ingredient has its amount, unit, note and position ID, which
-    recipe_remove_ingredient takes. The description comes last, unindented, as
-    recipe_update takes it back.
+    The amounts are for the base servings; the desired servings are those that
+    recipe_consume takes, and recipe_update sets both. Each ingredient has its amount, unit,
+    note and position ID, which recipe_remove_ingredient takes. The description comes last,
+    unindented, as recipe_update takes it back.
     """
     if _output_json:
 
@@ -1567,6 +1568,10 @@ def cmd_recipe_consume(
     ),
 ) -> None:
     """Consume stock for all ingredients of a recipe, as when it was cooked.
+
+    Takes the amounts for the desired servings set in the recipe, whatever the meal plan says:
+    recipe_details shows them, recipe_update sets them. A planned meal is not ticked off by
+    it; meal_plan_update does that.
 
     When an ingredient is short, nothing is consumed and the shortfall is listed, unless
     --allow-partial is set: Grocy itself deducts what is in stock of each ingredient and
@@ -1675,6 +1680,14 @@ def cmd_recipe_create(
             ),
         ),
     ] = "markdown",
+    base_servings: float | None = typer.Option(
+        None,
+        "--base-servings",
+        help=(
+            "Number of servings that the ingredient amounts are for (default 1); Grocy takes it "
+            "for the desired servings too."
+        ),
+    ),
 ) -> None:
     """Create a new recipe in Grocy."""
     parsed = _json_array(ingredients, "--ingredients")
@@ -1682,7 +1695,12 @@ def cmd_recipe_create(
     async def _inner():
         async with _client() as client:
             return await recipe_create(
-                client, name, description, parsed or None, description_format
+                client,
+                name,
+                description,
+                parsed or None,
+                description_format,
+                base_servings=base_servings,
             )
 
     _exec(_inner())
@@ -1714,6 +1732,14 @@ def cmd_recipe_create_by_name(
             ),
         ),
     ] = "markdown",
+    base_servings: float | None = typer.Option(
+        None,
+        "--base-servings",
+        help=(
+            "Number of servings that the ingredient amounts are for (default 1); Grocy takes it "
+            "for the desired servings too."
+        ),
+    ),
 ) -> None:
     """Create a recipe with ingredients specified by product name instead of ID.
 
@@ -1726,7 +1752,12 @@ def cmd_recipe_create_by_name(
     async def _inner():
         async with _client() as client:
             return await recipe_create_by_name(
-                client, name, description, parsed or None, description_format
+                client,
+                name,
+                description,
+                parsed or None,
+                description_format,
+                base_servings=base_servings,
             )
 
     _exec(_inner())
@@ -1786,12 +1817,37 @@ def cmd_recipe_update(
             ),
         ),
     ] = "markdown",
+    desired_servings: float | None = typer.Option(
+        None, "--desired-servings", help="New number of servings to cook (greater than 0)."
+    ),
+    base_servings: float | None = typer.Option(
+        None,
+        "--base-servings",
+        help=(
+            "New number of servings that the ingredient amounts are for (greater than 0); the"
+            " amounts and the desired servings stay as they are."
+        ),
+    ),
 ) -> None:
-    """Update a recipe's name or description."""
+    """Update a recipe's name, description or servings.
+
+    The amounts of the ingredients are for the base servings; Grocy scales them to the
+    desired servings, which recipe_consume, recipe_fulfillment and
+    recipe_add_to_shopping_list work with. Both stay as set until they are changed again,
+    also in Grocy itself.
+    """
 
     async def _inner():
         async with _client() as client:
-            return await recipe_update(client, recipe, name, description, description_format)
+            return await recipe_update(
+                client,
+                recipe,
+                name,
+                description,
+                description_format,
+                desired_servings=desired_servings,
+                base_servings=base_servings,
+            )
 
     _exec(_inner())
 
@@ -1838,7 +1894,8 @@ def cmd_recipe_consume_preview(
     """Preview what stock would be consumed without actually consuming.
 
     Shows each ingredient, the amount needed, and whether there is
-    enough in stock. Use this before recipe_consume to verify.
+    enough in stock, for the desired servings set in the recipe, which recipe_update sets. Use
+    this before recipe_consume to verify.
     """
 
     async def _inner():

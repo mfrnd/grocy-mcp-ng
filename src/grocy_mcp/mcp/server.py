@@ -1151,9 +1151,10 @@ def create_mcp_server(
     ) -> str:
         """Show full details for a recipe: servings, ingredients and description.
 
-        Each ingredient has its amount, unit, note and position ID, which
-        recipe_remove_ingredient takes. The description comes last, unindented, as
-        recipe_update takes it back.
+        The amounts are for the base servings; the desired servings are those that
+        recipe_consume takes, and recipe_update sets both. Each ingredient has its amount, unit,
+        note and position ID, which recipe_remove_ingredient takes. The description comes last,
+        unindented, as recipe_update takes it back.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
@@ -1190,6 +1191,10 @@ def create_mcp_server(
     @tool(DESTRUCTIVE)
     async def recipe_consume_tool(recipe: NameOrId, allow_partial: bool = False) -> str:
         """Consume stock for all ingredients of a recipe, as when it was cooked.
+
+        Takes the amounts for the desired servings set in the recipe, whatever the meal plan says:
+        recipe_details shows them, recipe_update sets them. A planned meal is not ticked off by
+        it; meal_plan_update does that.
 
         When an ingredient is short, nothing is consumed and the shortfall is listed, unless
         `allow_partial` is set: Grocy itself deducts what is in stock of each ingredient and
@@ -1256,6 +1261,7 @@ def create_mcp_server(
         description: str = "",
         ingredients: JsonArray | None = None,
         description_format: DescriptionFormat = "markdown",
+        base_servings: float | None = None,
     ) -> str:
         """Create a new recipe in Grocy.
 
@@ -1269,9 +1275,18 @@ def create_mcp_server(
                          {"product_id": 5, "amount": 0.5}].
             description_format: How the description is given: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
+            base_servings: Number of servings that the ingredient amounts are for (default 1);
+                Grocy takes it for the desired servings too.
         """
         async with _get_client() as client:
-            return await recipe_create(client, name, description, ingredients, description_format)
+            return await recipe_create(
+                client,
+                name,
+                description,
+                ingredients,
+                description_format,
+                base_servings=base_servings,
+            )
 
     @tool(ADDITIVE)
     async def recipe_create_by_name_tool(
@@ -1279,6 +1294,7 @@ def create_mcp_server(
         description: str = "",
         ingredients: JsonArray | None = None,
         description_format: DescriptionFormat = "markdown",
+        base_servings: float | None = None,
     ) -> str:
         """Create a recipe with ingredients specified by product name instead of ID.
 
@@ -1295,10 +1311,17 @@ def create_mcp_server(
                          {"product": "Banana", "amount": 3}].
             description_format: How the description is given: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
+            base_servings: Number of servings that the ingredient amounts are for (default 1);
+                Grocy takes it for the desired servings too.
         """
         async with _get_client() as client:
             return await recipe_create_by_name(
-                client, name, description, ingredients, description_format
+                client,
+                name,
+                description,
+                ingredients,
+                description_format,
+                base_servings=base_servings,
             )
 
     @tool(ADDITIVE)
@@ -1329,8 +1352,15 @@ def create_mcp_server(
         name: str | None = None,
         description: str | None = None,
         description_format: DescriptionFormat = "markdown",
+        desired_servings: float | None = None,
+        base_servings: float | None = None,
     ) -> str:
-        """Update a recipe's name or description.
+        """Update a recipe's name, description or servings.
+
+        The amounts of the ingredients are for the base servings; Grocy scales them to the
+        desired servings, which recipe_consume, recipe_fulfillment and
+        recipe_add_to_shopping_list work with. Both stay as set until they are changed again,
+        also in Grocy itself.
 
         Args:
             recipe: Current recipe name or ID to update.
@@ -1340,9 +1370,20 @@ def create_mcp_server(
                 `description_format` "html" and give it back as "html".
             description_format: How the description is given: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
+            desired_servings: New number of servings to cook (greater than 0).
+            base_servings: New number of servings that the ingredient amounts are for (greater
+                than 0); the amounts and the desired servings stay as they are.
         """
         async with _get_client() as client:
-            return await recipe_update(client, recipe, name, description, description_format)
+            return await recipe_update(
+                client,
+                recipe,
+                name,
+                description,
+                description_format,
+                desired_servings=desired_servings,
+                base_servings=base_servings,
+            )
 
     @tool(ADDITIVE)
     async def recipe_add_ingredient_tool(
@@ -1375,7 +1416,8 @@ def create_mcp_server(
         """Preview what stock would be consumed without actually consuming.
 
         Shows each ingredient, the amount needed, and whether there is
-        enough in stock. Use this before recipe_consume to verify.
+        enough in stock, for the desired servings set in the recipe, which recipe_update sets. Use
+        this before recipe_consume to verify.
 
         Args:
             recipe: Recipe name or ID.

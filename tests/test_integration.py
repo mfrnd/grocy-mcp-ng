@@ -30,7 +30,7 @@ from datetime import timedelta
 import pytest
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.core import chores, product_merge, products, recipes, shopping, stock
+from grocy_mcp.core import chores, meal_plan, product_merge, products, recipes, shopping, stock
 from grocy_mcp.exceptions import GrocyValidationError, GrocyVersionError
 from testbed import config as testbed_config
 from testbed.seed.manage import _database_path, check_api_key, install_api_key, reset_demo_data
@@ -383,6 +383,31 @@ async def test_recipe_with_short_ingredients_is_consumed_only_when_allowed(grocy
     await recipes.recipe_consume(grocy, "Fluffy Pancakes", allow_partial=True)
     assert await _held(grocy, "Flour") == {("Pantry", "unopened"): 200}
     assert await _held(grocy, "Eggs") == {("Fridge", "unopened"): 4}
+
+
+async def test_recipe_is_consumed_for_its_desired_servings_whatever_is_planned(grocy):
+    """The amounts of the ingredients are for the base servings; the meal plan has its own."""
+    eggs = [{"product": "Eggs", "amount": 6}]
+    await recipes.recipe_create_by_name(grocy, "Omelette", ingredients=eggs, base_servings=3)
+    recipe = (await _by_name(grocy, "recipes"))["Omelette"]
+    assert recipe["desired_servings"] == 3  # Grocy sets it from the base servings
+    day = (await grocy.get_local_time()).date().isoformat()
+    await meal_plan.meal_plan_add(grocy, day, "Omelette", servings=1)
+    meal = next(m for m in await grocy.get_objects("meal_plan") if m["recipe_id"] == recipe["id"])
+
+    await recipes.recipe_update(grocy, "Omelette", desired_servings=2)
+    await recipes.recipe_consume(grocy, "Omelette")
+    assert await _held(grocy, "Eggs") == {("Fridge", "unopened"): 2}  # of 6
+
+    assert not (await grocy.get_object("meal_plan", meal["id"]))["done"]
+    await meal_plan.meal_plan_update(grocy, meal["id"], done=True, servings=4, section_id=2)
+    meal = await grocy.get_object("meal_plan", meal["id"])
+    assert (meal["done"], meal["recipe_servings"], meal["section_id"], meal["day"]) == (
+        1,
+        4,
+        2,
+        day,
+    )
 
 
 async def test_below_min_stock_raises_what_the_list_holds_and_adds_it_once(grocy):
