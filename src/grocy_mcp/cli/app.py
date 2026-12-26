@@ -85,6 +85,7 @@ from grocy_mcp.core.meal_plan import (
 )
 from grocy_mcp.core.product_merge import product_merge, product_merge_preview
 from grocy_mcp.core.products import (
+    product_add_barcode,
     product_barcode_lookup,
     product_barcode_lookup_data,
     product_copy_data,
@@ -92,6 +93,8 @@ from grocy_mcp.core.products import (
     product_details,
     product_details_data,
     product_list_data,
+    product_remove_barcode,
+    product_update,
 )
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
@@ -2061,15 +2064,15 @@ def cmd_product_details(
 ) -> None:
     """Show a product's settings, barcodes, unit conversions and stock, items by name and ID.
 
-    Gives its product group, default location, consume location and store, its parent
-    or child products, its four quantity units (stock, purchase, consume, price), min
-    stock amount, due type and default days, its settings for stock, minimums and
-    freezing, its barcodes and its own unit conversions. For an active product it adds
-    the amount in stock and opened, the next due date and the stock value, for a parent
-    each with its active child products, the last and average price and when it was
-    last purchased and used. Grocy keeps prices per stock unit; the price per price unit
-    is derived from them. Grocy gives no stock details for an inactive product. For the
-    stock per location and each child's own stock, use stock_info.
+    Gives its product group, default location, consume location and store, its parent or child
+    products, its four quantity units (stock, purchase, consume, price), min stock amount, due
+    type and default days, its settings for stock, minimums and freezing, its picture, its
+    barcodes and its own unit conversions. For an active product it adds the amount in stock
+    and opened, the next due date and the stock value, for a parent each with its active child
+    products, the last and average price and when it was last purchased and used. Grocy keeps
+    prices per stock unit; the price per price unit is derived from them. Grocy gives no stock
+    details for an inactive product. For the stock per location and each child's own stock, use
+    stock_info.
     """
     if _output_json:
 
@@ -2118,6 +2121,33 @@ def cmd_product_create(
     force: bool = typer.Option(
         False, "--force", help="Create even if a near-duplicate name exists."
     ),
+    default_consume_location: str | None = typer.Option(
+        None,
+        "--default-consume-location",
+        help="Optional name or ID of the location from which stock is used first.",
+    ),
+    store: str | None = typer.Option(
+        None,
+        "--store",
+        help=(
+            "Optional name or ID of the default store, as catalog_list with shopping_locations"
+            " lists them."
+        ),
+    ),
+    parent_product: str | None = typer.Option(
+        None, "--parent-product", help="Optional name or ID of the product this one is a kind of."
+    ),
+    description: str = typer.Option("", "--description", help="Optional description."),
+    description_format: Annotated[
+        DescriptionFormat,
+        typer.Option(
+            "--description-format",
+            help=(
+                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'kept) or "html", stored as it is. Grocy keeps HTML.'
+            ),
+        ),
+    ] = "markdown",
 ) -> None:
     """Create a complete product in one call, checking unit, location and duplicates.
 
@@ -2142,6 +2172,11 @@ def cmd_product_create(
                 min_stock_amount,
                 parsed,
                 force,
+                default_consume_location=default_consume_location,
+                store=store,
+                parent_product=parent_product,
+                description=description,
+                description_format=description_format,
             )
 
     result = _run_or_exit(_inner())
@@ -2167,6 +2202,245 @@ def cmd_product_create(
         raise typer.Exit(1)
 
 
+@product_app.command("update")
+def cmd_product_update(
+    product: str = typer.Argument(..., help="Product name or numeric ID."),
+    name: str | None = typer.Option(None, "--name", help="Optional new name."),
+    description: str | None = typer.Option(
+        None,
+        "--description",
+        help=(
+            "Optional new description. It replaces the whole description: to keep formatting "
+            'Markdown cannot say, read it with --description-format "html" and give it back as'
+            ' "html".'
+        ),
+    ),
+    description_format: Annotated[
+        DescriptionFormat,
+        typer.Option(
+            "--description-format",
+            help=(
+                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'kept) or "html", stored as it is. Grocy keeps HTML.'
+            ),
+        ),
+    ] = "markdown",
+    product_group: str | None = typer.Option(
+        None, "--product-group", help="Product group name or ID."
+    ),
+    location: str | None = typer.Option(
+        None, "--location", help="Name or ID of the default location, where new stock goes."
+    ),
+    default_consume_location: str | None = typer.Option(
+        None,
+        "--default-consume-location",
+        help="Name or ID of the location from which stock is used first.",
+    ),
+    store: str | None = typer.Option(
+        None,
+        "--store",
+        help=(
+            "Name or ID of the default store, as catalog_list with shopping_locations lists them."
+        ),
+    ),
+    purchase_unit: str | None = typer.Option(
+        None,
+        "--purchase-unit",
+        help=(
+            "Name or ID of the quantity unit the product is bought in; it needs a conversion "
+            "to the stock unit."
+        ),
+    ),
+    consume_unit: str | None = typer.Option(
+        None,
+        "--consume-unit",
+        help=(
+            "Name or ID of the quantity unit Grocy offers for consuming; it needs a conversion"
+            " to the stock unit."
+        ),
+    ),
+    price_unit: str | None = typer.Option(
+        None,
+        "--price-unit",
+        help=(
+            "Name or ID of the quantity unit Grocy shows prices for; it needs a conversion to "
+            "the stock unit."
+        ),
+    ),
+    min_stock_amount: float | None = typer.Option(
+        None, "--min-stock-amount", help="Minimum stock amount, in the stock unit; 0 for none."
+    ),
+    default_best_before_days: int | None = typer.Option(
+        None,
+        "--default-best-before-days",
+        help="Days that new stock keeps when no date is given; 0 means due today, -1 never.",
+    ),
+    default_best_before_days_after_open: int | None = typer.Option(
+        None,
+        "--default-best-before-days-after-open",
+        help="Days it keeps once opened; 0 leaves the date as it was.",
+    ),
+    default_best_before_days_after_freezing: int | None = typer.Option(
+        None,
+        "--default-best-before-days-after-freezing",
+        help=(
+            "Days it keeps once frozen, -1 for never due; 0 leaves the date as it was on a "
+            "transfer to a freezer. New stock added without a date is due after these days, "
+            "with 0 today, if a freezer is named as its location; otherwise the days for new "
+            "stock count."
+        ),
+    ),
+    default_best_before_days_after_thawing: int | None = typer.Option(
+        None,
+        "--default-best-before-days-after-thawing",
+        help="Days it keeps once thawed; 0 leaves the date as it was.",
+    ),
+    due_type: str | None = typer.Option(
+        None,
+        "--due-type",
+        help=(
+            '"best-before" (still fine after the date) or "expiration" (not to be used after it).'
+        ),
+    ),
+    parent_product: str | None = typer.Option(
+        None,
+        "--parent-product",
+        help=(
+            "Name or ID of the product this one is a kind of. Grocy knows one level only: "
+            "neither may the parent have a parent, nor this product children."
+        ),
+    ),
+    picture_file_name: str | None = typer.Option(
+        None,
+        "--picture-file-name",
+        help="Name of a picture that file_upload stored in the group productpictures.",
+    ),
+    userfields: str | None = typer.Option(
+        None,
+        "--userfields",
+        help=(
+            'Userfields to set as {userfield: value}, e.g. {"organic": 1}; null empties one, '
+            "and the others stay."
+        ),
+    ),
+    active: bool | None = typer.Option(
+        None,
+        "--active/--no-active",
+        help=(
+            "--no-active retires the product: Grocy no longer offers it, while its history and"
+            " the recipes with it stay. Refused as long as some is in stock. --active brings "
+            "it back."
+        ),
+    ),
+    clear: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--clear",
+            help=(
+                'Name of what to empty, repeatable: "description", "product_group", '
+                '"default_consume_location", "store", "parent_product" or "picture_file_name".'
+            ),
+        ),
+    ] = None,
+) -> None:
+    """Change a product; only the fields given change.
+
+    Items are given by name or ID and must exist (the error lists the valid values). A unit
+    other than the stock unit is refused as long as Grocy cannot convert it, as it would take 1
+    for 1: the error says how to create the conversion with catalog_create. The stock unit
+    cannot be changed here, as that converts the product's amounts everywhere.
+    """
+
+    parsed = _json_object(userfields, "--userfields") if userfields is not None else None
+
+    async def _inner():
+        async with _client() as client:
+            return await product_update(
+                client,
+                product,
+                name=name,
+                description=description,
+                description_format=description_format,
+                product_group=product_group,
+                location=location,
+                default_consume_location=default_consume_location,
+                store=store,
+                purchase_unit=purchase_unit,
+                consume_unit=consume_unit,
+                price_unit=price_unit,
+                min_stock_amount=min_stock_amount,
+                default_best_before_days=default_best_before_days,
+                default_best_before_days_after_open=default_best_before_days_after_open,
+                default_best_before_days_after_freezing=default_best_before_days_after_freezing,
+                default_best_before_days_after_thawing=default_best_before_days_after_thawing,
+                due_type=due_type,
+                parent_product=parent_product,
+                picture_file_name=picture_file_name,
+                userfields=parsed,
+                active=active,
+                clear=clear,
+            )
+
+    _exec(_inner())
+
+
+@product_app.command("add-barcode")
+def cmd_product_add_barcode(
+    product: str = typer.Argument(..., help="Product name or numeric ID."),
+    barcode: str = typer.Argument(..., help='The exact barcode string (e.g. "5000112637922").'),
+    amount: float | None = typer.Option(
+        None,
+        "--amount",
+        help=(
+            "How much the package with this barcode holds, which Grocy fills in when it is scanned."
+        ),
+    ),
+    unit: str | None = typer.Option(
+        None,
+        "--unit",
+        help=(
+            "Name or ID of the quantity unit --amount is in, the stock unit when omitted; it "
+            "needs a conversion to the stock unit."
+        ),
+    ),
+    store: str | None = typer.Option(
+        None,
+        "--store",
+        help=(
+            "Name or ID of the store that sells it, as catalog_list with shopping_locations "
+            "lists them."
+        ),
+    ),
+    note: str | None = typer.Option(None, "--note", help="Optional note."),
+) -> None:
+    """Add a barcode to a product, so that stock_barcode and Grocy's scanner find it. A barcode
+    belongs to one product only; one in use is refused, naming its product.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await product_add_barcode(
+                client, product, barcode, amount=amount, unit=unit, store=store, note=note
+            )
+
+    _exec(_inner())
+
+
+@product_app.command("remove-barcode")
+def cmd_product_remove_barcode(
+    barcode: str = typer.Argument(..., help='The exact barcode string (e.g. "5000112637922").'),
+) -> None:
+    """Remove a barcode from the product it belongs to; product_details shows a product's
+    barcodes.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await product_remove_barcode(client, barcode)
+
+    _exec(_inner())
+
+
 @product_app.command("copy")
 def cmd_product_copy(
     product: str = typer.Argument(..., help="Product name or ID to copy."),
@@ -2177,10 +2451,10 @@ def cmd_product_copy(
     """Copy a product's definition into a new product. Requires Grocy 4.7.1 or newer.
 
     Copies the product's settings (group, locations, quantity units, best-before defaults,
-    parent product and the rest) and its product-specific unit conversions. Stock, barcodes
-    and userfields are not copied. Without a name, Grocy calls the copy "Copy of <name>" in
-    its own language. If renaming fails, the copy is kept and the error gives its ID: rename
-    it with entity_update instead of copying again.
+    parent product and the rest) and its product-specific unit conversions. Stock, barcodes and
+    userfields are not copied. Without a name, Grocy calls the copy "Copy of <name>" in its own
+    language. If renaming fails, the copy is kept and the error gives its ID: rename it with
+    product_update instead of copying again.
     """
 
     async def _inner() -> dict:
@@ -2257,17 +2531,16 @@ def cmd_product_barcode_lookup(
     """Ask Grocy's external barcode lookup plugin what it knows about a barcode.
 
     Grocy makes the request, to the plugin's source on the internet (Open Food Facts for
-    OpenFoodFactsBarcodeLookupPlugin), and creates nothing. The reply gives the name and image URL
-    the plugin found, or says that it found nothing. The Open Food Facts plugin looks up only the
-    digits of a barcode and drops its other characters, and it also reports nothing found when its
-    site answers with an error. The location and units in the reply are set by the plugin: the
-    plugins Grocy ships take Grocy's presets for a new product, or else the first location and unit,
-    not data of the item. Names from public databases can be poor, partial or in another language:
-    settle the name, unit and location before product_create, then add the barcode with
-    entity_create on product_barcodes, with the product ID in product_create's reply. It does not
-    look at Grocy's own products: stock_barcode finds a barcode Grocy already knows. The key's user
-    needs the permission to edit master data, and Grocy needs a lookup plugin configured
-    (STOCK_BARCODE_LOOKUP_PLUGIN).
+    OpenFoodFactsBarcodeLookupPlugin), and creates nothing. The reply gives the name and image
+    URL the plugin found, or says that it found nothing. The Open Food Facts plugin looks up
+    only the digits of a barcode and drops its other characters, and it also reports nothing
+    found when its site answers with an error. The location and units in the reply are set by
+    the plugin: the plugins Grocy ships take Grocy's presets for a new product, or else the
+    first location and unit, not data of the item. Names from public databases can be poor,
+    partial or in another language: settle the name, unit and location before product_create,
+    then add the barcode with product_add_barcode. It does not look at Grocy's own products:
+    stock_barcode finds a barcode Grocy already knows. The key's user needs the permission to
+    edit master data, and Grocy needs a lookup plugin configured (STOCK_BARCODE_LOOKUP_PLUGIN).
     """
     if _output_json:
 
@@ -3201,7 +3474,13 @@ def cmd_catalog_create(
         ),
     ),
     data: str = typer.Argument(
-        ..., help=('JSON object of the new record\'s fields, e.g. \'{"name": "Spices"}\'.')
+        ...,
+        help=(
+            'JSON object of the new record\'s fields, e.g. \'{"name": "Spices"}\'. A '
+            "quantity_unit_conversions record says how many of one unit another is: with "
+            '\'{"from_qu_id": 3, "to_qu_id": 2, "factor": 6}\' 1 of unit 3 is 6 of unit 2, for '
+            'all products, or with a "product_id" for that one only.'
+        ),
     ),
 ) -> None:
     """Create a record in a catalog entity, e.g. a product group or a unit."""

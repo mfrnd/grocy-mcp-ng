@@ -16,19 +16,27 @@ from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.descriptions import (
     DescriptionFormat,
     description_from_grocy,
+    description_to_grocy,
     in_converter_thread,
     with_description,
 )
 from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.resolve import name_key, resolve_item, resolve_product
 from grocy_mcp.core.utils import (
+    changes_text,
     format_amount,
     format_due_date,
     is_reference_set,
     is_truthy_value,
+    require_clearable,
     tidy_amount,
 )
-from grocy_mcp.exceptions import GrocyError, GrocyServerError, GrocyValidationError
+from grocy_mcp.exceptions import (
+    GrocyError,
+    GrocyNotFoundError,
+    GrocyServerError,
+    GrocyValidationError,
+)
 
 _USERFIELDS_PREFIX = "userfields."
 
@@ -238,6 +246,62 @@ def find_near_duplicates(name: str, products: list[dict]) -> list[dict]:
     return found
 
 
+def _product_name(name: str | None) -> str:
+    """The name as it is stored: composed characters and single spaces; not blank."""
+    name = _nfc(" ".join((name or "").split()))
+    if not name:
+        raise GrocyValidationError("name must not be blank.")
+    return name
+
+
+def _require_min_stock(amount: float | None) -> None:
+    if amount is not None and not (math.isfinite(amount) and amount >= 0):
+        raise GrocyValidationError("min_stock_amount must be a finite number, not negative.")
+
+
+def _require_userfields(userfields: dict[str, Any] | None) -> None:
+    """Refuse userfields that Grocy could not store as they are."""
+    if userfields is None:
+        return
+    if not (isinstance(userfields, dict) and all(isinstance(k, str) and k for k in userfields)):
+        raise GrocyValidationError("userfields must map userfield names to values.")
+    for field, value in userfields.items():
+        if not (
+            value is None
+            or isinstance(value, (str, bool, int))
+            or (isinstance(value, float) and math.isfinite(value))
+        ):
+            raise GrocyValidationError(
+                f"userfield '{field}' must be text, a boolean or a finite number."
+            )
+
+
+async def _require_conversions(client: GrocyClient, product: dict, units: list[dict]) -> None:
+    """Make sure that Grocy can convert each unit to the product's stock unit.
+
+    Grocy takes 1 for 1 where no conversion applies, so a pack of 6 would count as one piece.
+    """
+    others = [unit for unit in units if unit["id"] != product["qu_id_stock"]]
+    if not others:
+        return
+    rows = await client.get_objects(
+        "quantity_unit_conversions_resolved", f"product_id={product['id']}"
+    )
+    stock_unit = product["qu_id_stock"]
+    known = {row["from_qu_id"] for row in rows if row["to_qu_id"] == stock_unit}
+    for unit in others:
+        if unit["id"] in known:
+            continue
+        stock_name = (await client.get_object("quantity_units", stock_unit)).get("name")
+        raise GrocyValidationError(
+            f"There is no conversion from {unit['name']} to {stock_name}, the stock unit of "
+            f"'{product['name']}', and Grocy would take 1 for 1. Nothing was changed. Create it "
+            "first, with catalog_create on quantity_unit_conversions and "
+            f'{{"from_qu_id": {unit["id"]}, "to_qu_id": {stock_unit}, "product_id": '
+            f'{product["id"]}, "factor": how many {stock_name} 1 {unit["name"]} is}}.'
+        )
+
+
 async def product_create_data(
     client: GrocyClient,
     name: str,
@@ -248,6 +312,11 @@ async def product_create_data(
     min_stock_amount: float | None = None,
     userfields: dict[str, Any] | None = None,
     force: bool = False,
+    description: str = "",
+    description_format: DescriptionFormat = "html",
+    default_consume_location: str | None = None,
+    store: str | None = None,
+    parent_product: str | None = None,
 ) -> dict:
     """Create a complete product in one call, after validating and checking for duplicates.
 
@@ -255,29 +324,13 @@ async def product_create_data(
     required and must exist. Unless ``force`` is set, nothing is created when the same or a
     near-duplicate name already exists; the candidates are returned instead.
     """
-    name = _nfc(" ".join((name or "").split()))
-    if not name:
-        raise GrocyValidationError("name must not be blank.")
+    name = _product_name(name)
     if default_best_before_days is not None and (
         not isinstance(default_best_before_days, int) or default_best_before_days < -1
     ):
         raise GrocyValidationError("default_best_before_days must be a whole number, or -1.")
-    if min_stock_amount is not None and not (
-        math.isfinite(min_stock_amount) and min_stock_amount >= 0
-    ):
-        raise GrocyValidationError("min_stock_amount must be a finite number, not negative.")
-    if userfields is not None:
-        if not (isinstance(userfields, dict) and all(isinstance(k, str) and k for k in userfields)):
-            raise GrocyValidationError("userfields must map userfield names to values.")
-        for field, value in userfields.items():
-            if not (
-                value is None
-                or isinstance(value, (str, bool, int))
-                or (isinstance(value, float) and math.isfinite(value))
-            ):
-                raise GrocyValidationError(
-                    f"userfield '{field}' must be text, a boolean or a finite number."
-                )
+    _require_min_stock(min_stock_amount)
+    _require_userfields(userfields)
 
     unit = await resolve_item(client, "quantity_units", str(stock_unit))
     place = await resolve_item(client, "locations", str(location))
@@ -299,6 +352,18 @@ async def product_create_data(
         data["default_best_before_days"] = default_best_before_days
     if min_stock_amount is not None:
         data["min_stock_amount"] = min_stock_amount
+    if default_consume_location is not None:
+        consume_place = await resolve_item(client, "locations", default_consume_location)
+        data["default_consume_location_id"] = consume_place["id"]
+    if store is not None:
+        found_store = await resolve_item(client, "shopping_locations", store)
+        data["shopping_location_id"] = found_store["id"]
+    if parent_product is not None:
+        data["parent_product_id"] = (await _parent(client, parent_product))["id"]
+    if description:
+        data["description"] = await in_converter_thread(
+            description_to_grocy, description, description_format
+        )
 
     # Look-up and creation must not interleave with another creation on the same Grocy: each MCP
     # call has its own client, so the lock is shared per Grocy instance, not per client. It covers
@@ -334,9 +399,265 @@ async def product_create_data(
             result["warning"] = (
                 f"Product {product_id} was created, but the userfields could not be saved or "
                 f"confirmed ({error}). Check them with product_list and set them with "
-                "entity_set_userfields."
+                "product_update."
             )
     return result
+
+
+async def _parent(client: GrocyClient, product: str) -> dict:
+    """The product to be a parent, refused if it has one itself.
+
+    Grocy knows one level of products and checks only that the child has no children. It would
+    take the parent, and then refuse every change of that one.
+    """
+    parent = await client.get_object("products", await resolve_product(client, product))
+    if is_reference_set(parent.get("parent_product_id")):
+        raise GrocyValidationError(
+            f"'{parent['name']}' (ID {parent['id']}) has a parent product itself, so it cannot be "
+            "one: Grocy knows one level only."
+        )
+    return parent
+
+
+_DUE_TYPES = {"best-before": 1, "expiration": 2}
+
+# The fewest days each default takes: -1 stands for "never due", which not each of them knows
+_LEAST_DAYS = {
+    "default_best_before_days": -1,
+    "default_best_before_days_after_open": 0,
+    "default_best_before_days_after_freezing": -1,
+    "default_best_before_days_after_thawing": 0,
+}
+
+# What `product_update` can empty, with Grocy's name of the field
+_CLEARABLE = {
+    "description": "description",
+    "product_group": "product_group_id",
+    "default_consume_location": "default_consume_location_id",
+    "store": "shopping_location_id",
+    "parent_product": "parent_product_id",
+    "picture_file_name": "picture_file_name",
+}
+
+
+async def product_update(
+    client: GrocyClient,
+    product: str,
+    name: str | None = None,
+    description: str | None = None,
+    description_format: DescriptionFormat = "html",
+    product_group: str | None = None,
+    location: str | None = None,
+    default_consume_location: str | None = None,
+    store: str | None = None,
+    purchase_unit: str | None = None,
+    consume_unit: str | None = None,
+    price_unit: str | None = None,
+    min_stock_amount: float | None = None,
+    default_best_before_days: int | None = None,
+    default_best_before_days_after_open: int | None = None,
+    default_best_before_days_after_freezing: int | None = None,
+    default_best_before_days_after_thawing: int | None = None,
+    due_type: str | None = None,
+    parent_product: str | None = None,
+    picture_file_name: str | None = None,
+    userfields: dict[str, Any] | None = None,
+    active: bool | None = None,
+    clear: list[str] | None = None,
+) -> str:
+    """Change the fields given of a product, and empty those named in `clear`.
+
+    The stock unit is left to `entity_update`, as Grocy then converts the amounts of the product
+    everywhere. The userfields are a request of their own, after the fields.
+
+    Raises:
+        GrocyValidationError: Something given makes no sense, a unit has no conversion to the
+            stock unit, or a product to retire has stock. Nothing was changed then, unless the
+            message says that only the userfields are missing.
+    """
+    cleared = require_clearable(
+        clear,
+        _CLEARABLE,
+        {
+            "description": description,
+            "product_group": product_group,
+            "default_consume_location": default_consume_location,
+            "store": store,
+            "parent_product": parent_product,
+            "picture_file_name": picture_file_name,
+        },
+    )
+    data: dict[str, Any] = {_CLEARABLE[field]: None for field in cleared}
+    changes: dict[str, object] = {}
+    if name is not None:
+        data["name"] = _product_name(name)
+        changes["name"] = f"'{data['name']}'"
+    _require_min_stock(min_stock_amount)
+    if min_stock_amount is not None:
+        data["min_stock_amount"] = min_stock_amount
+        changes["min_stock_amount"] = format_amount(min_stock_amount)
+    days = {
+        "default_best_before_days": default_best_before_days,
+        "default_best_before_days_after_open": default_best_before_days_after_open,
+        "default_best_before_days_after_freezing": default_best_before_days_after_freezing,
+        "default_best_before_days_after_thawing": default_best_before_days_after_thawing,
+    }
+    for field, value in days.items():
+        if value is None:
+            continue
+        if value < _LEAST_DAYS[field]:
+            raise GrocyValidationError(f"{field} must be at least {_LEAST_DAYS[field]}.")
+        data[field] = changes[field] = value
+    if due_type is not None:
+        if due_type not in _DUE_TYPES:
+            raise GrocyValidationError(f"due_type must be one of: {', '.join(_DUE_TYPES)}.")
+        data["due_type"] = _DUE_TYPES[due_type]
+        changes["due_type"] = due_type
+    _require_userfields(userfields)
+
+    product_id = await resolve_product(client, product)
+    current = await client.get_object("products", product_id)
+    units = []
+    for param, entity, field, given in (
+        ("product_group", "product_groups", "product_group_id", product_group),
+        ("location", "locations", "location_id", location),
+        (
+            "default_consume_location",
+            "locations",
+            "default_consume_location_id",
+            default_consume_location,
+        ),
+        ("store", "shopping_locations", "shopping_location_id", store),
+        ("purchase_unit", "quantity_units", "qu_id_purchase", purchase_unit),
+        ("consume_unit", "quantity_units", "qu_id_consume", consume_unit),
+        ("price_unit", "quantity_units", "qu_id_price", price_unit),
+    ):
+        if given is None:
+            continue
+        item = await resolve_item(client, entity, given)
+        data[field] = item["id"]
+        changes[param] = f"'{item['name']}'"
+        if entity == "quantity_units":
+            units.append(item)
+    await _require_conversions(client, current, units)
+    if parent_product is not None:
+        parent = await _parent(client, parent_product)
+        if parent["id"] == product_id:
+            raise GrocyValidationError("A product cannot be its own parent product.")
+        data["parent_product_id"] = parent["id"]
+        changes["parent_product"] = f"'{parent['name']}'"
+    if picture_file_name is not None:
+        data["picture_file_name"] = picture_file_name
+        changes["picture_file_name"] = f"'{picture_file_name}'"
+    if description is not None:
+        data["description"] = await in_converter_thread(
+            description_to_grocy, description, description_format
+        )
+        changes["description"] = None
+    if active is not None:
+        if not active:
+            entries = await client.get_objects("stock", f"product_id={product_id}")
+            if held := tidy_amount(sum(float(entry.get("amount") or 0) for entry in entries)):
+                raise GrocyValidationError(
+                    f"'{current['name']}' still has {format_amount(held)} in stock, which Grocy "
+                    "would no longer show. Consume it or set it to 0 with stock_inventory first."
+                )
+        data["active"] = int(active)
+        changes["active"] = "yes" if active else "no"
+
+    updated = f"Product '{current['name']}' (ID {product_id}) updated: "
+    if data or not userfields:
+        await client.update_object("products", product_id, data)
+    if userfields:
+        try:
+            await client.update_userfields("products", product_id, userfields)
+        except GrocyError as error:
+            if not data:
+                raise
+            raise GrocyValidationError(
+                f"{updated}{changes_text(changes, cleared)}. But the userfields could not be "
+                f"saved or confirmed: {error}"
+            ) from error
+        changes["userfields"] = ", ".join(sorted(userfields))
+    return f"{updated}{changes_text(changes, cleared)}."
+
+
+async def product_add_barcode(
+    client: GrocyClient,
+    product: str,
+    barcode: str,
+    amount: float | None = None,
+    unit: str | None = None,
+    store: str | None = None,
+    note: str | None = None,
+) -> str:
+    """Add a barcode to a product; a barcode belongs to one product only.
+
+    Raises:
+        GrocyValidationError: The barcode is blank, in use or one Grocy cannot look up, `amount`
+            is not above 0, or `unit` has no conversion to the product's stock unit.
+    """
+    barcode = barcode.strip()
+    if not barcode:
+        raise GrocyValidationError("barcode must not be blank.")
+    if "/" in barcode or barcode in (".", "..") or barcode.lower().startswith("grcy:"):
+        raise GrocyValidationError(
+            f"Grocy would not find the barcode {barcode}: it cannot look up a dot or one with a "
+            "slash, and takes one that starts with grcy: for a code of its own."
+        )
+    if amount is not None and not (math.isfinite(amount) and amount > 0):
+        raise GrocyValidationError("amount must be more than 0.")
+    if unit is not None and amount is None:
+        raise GrocyValidationError("unit needs amount: it says what the amount is in.")
+    record = await client.get_object("products", await resolve_product(client, product))
+    if taken := await _barcode_records(client, barcode):
+        owner = await client.get_object("products", taken[0]["product_id"])
+        raise GrocyValidationError(
+            f"Barcode {taken[0]['barcode']} already belongs to '{owner['name']}' (ID "
+            f"{owner['id']}). "
+            "product_remove_barcode takes it from there."
+        )
+    data: dict[str, Any] = {"product_id": record["id"], "barcode": barcode}
+    if amount is not None:
+        data["amount"] = amount
+        data["qu_id"] = record["qu_id_stock"]
+    if unit is not None:
+        found = await resolve_item(client, "quantity_units", unit)
+        await _require_conversions(client, record, [found])
+        data["qu_id"] = found["id"]
+    if store is not None:
+        data["shopping_location_id"] = (await resolve_item(client, "shopping_locations", store))[
+            "id"
+        ]
+    if note:
+        data["note"] = note
+    await client.create_object("product_barcodes", data)
+    return f"Barcode {barcode} added to '{record['name']}' (ID {record['id']})."
+
+
+async def product_remove_barcode(client: GrocyClient, barcode: str) -> str:
+    """Remove a barcode from the product it belongs to."""
+    found = await _barcode_records(client, barcode)
+    if not found:
+        raise GrocyNotFoundError(f"No product has the barcode {barcode}.")
+    owner = await client.get_object("products", found[0]["product_id"])
+    await client.delete_object("product_barcodes", found[0]["id"])
+    return f"Barcode {found[0]['barcode']} removed from '{owner['name']}' (ID {owner['id']})."
+
+
+async def _barcode_records(client: GrocyClient, barcode: str) -> list[dict]:
+    """The records Grocy may take for a barcode, first the one that is exactly it.
+
+    Grocy ignores upper and lower case when it looks one up. Looked for here, as a condition
+    cannot hold every character.
+    """
+    wanted = barcode.strip()
+    rows = [
+        row
+        for row in await client.get_objects("product_barcodes")
+        if str(row.get("barcode")).strip().lower() == wanted.lower()
+    ]
+    return sorted(rows, key=lambda row: str(row["barcode"]).strip() != wanted)
 
 
 async def product_copy_data(client: GrocyClient, product: str, name: str | None = None) -> dict:
@@ -352,9 +673,7 @@ async def product_copy_data(client: GrocyClient, product: str, name: str | None 
             message then gives its ID, so that it is renamed rather than copied a second time.
     """
     if name is not None:
-        name = _nfc(" ".join(name.split()))
-        if not name:
-            raise GrocyValidationError("name must not be blank.")
+        name = _product_name(name)
     await client.require_version("4.7.1", "Copying a product")
     source_id = await resolve_product(client, product)
     copy_id = await client.copy_product(source_id)
@@ -373,7 +692,7 @@ async def product_copy_data(client: GrocyClient, product: str, name: str | None 
         title = f"'{saved}' (ID {copy_id})" if saved is not None else f"ID {copy_id}"
         raise GrocyValidationError(
             f"Product {source_id} was copied to product {title}, but renaming it to '{name}' "
-            f"failed or could not be confirmed: {failed} Rename it with entity_update; do not "
+            f"failed or could not be confirmed: {failed} Rename it with product_update; do not "
             "copy it again."
         ) from failed
     return {
@@ -604,6 +923,7 @@ async def product_details_data(
         "consume_unit": _named(units, record.get("qu_id_consume")),
         "price_unit": _named(units, record.get("qu_id_price")),
         "min_stock_amount": record.get("min_stock_amount"),
+        "picture_file_name": record.get("picture_file_name"),
         "due_type": record.get("due_type"),
         **{key: record.get(key) for key in _BEST_BEFORE_DAYS},
         **{key: is_truthy_value(record.get(key)) for key in _FLAGS},
@@ -656,8 +976,9 @@ _DUE_TODAY = "stock added without a date is due today"
 def _days(value: Any, kind: str) -> str:
     """Default due days of `kind` as Grocy's API applies them.
 
-    Stock added without a date is due after the base days, today with 0, never with -1; added
-    straight into a freezer, after the freezing days instead (today with 0, never with -1).
+    Stock added without a date is due after the base days, today with 0, never with -1. If the
+    request names a freezer as its location, the freezing days count instead (today with 0, never
+    with -1); a freezer that is only the product's default location does not matter.
     Opening and thawing change the due date only by a positive number of days, opening never
     to a later date than the stock had, and moving stock into a freezer by a positive number
     or -1.
@@ -680,8 +1001,8 @@ def _days(value: Any, kind: str) -> str:
         return "never"
     if kind == "freezing" and days == 0:
         return (
-            "unchanged on moving to a freezer; stock added straight into a freezer without a "
-            "date is due today"
+            "unchanged on moving to a freezer; stock added without a date to a freezer named as "
+            "its location is due today"
         )
     return "unchanged"
 
@@ -807,6 +1128,8 @@ async def product_details(
     ]
     if data["parent_product"]:
         lines.append(f"  Parent product: {_ref(data['parent_product'])}")
+    if data["picture_file_name"]:
+        lines.append(f"  Picture: {data['picture_file_name']}")
     lines += [
         (
             f"  Units: stock {stock_unit}, purchase {_unit_name(data['purchase_unit'])}, "

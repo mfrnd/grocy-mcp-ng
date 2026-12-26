@@ -42,6 +42,8 @@ DIFFERENT = {
     "location_update.is_freezer": SWITCH,
     "location_update.active": SWITCH,
     "battery_update.active": SWITCH,
+    "product_update.active": SWITCH,
+    "product_update.clear": REPEATED,
     "entity_list.query": REPEATED,
     "file_upload.content_base64": "the command takes the path of a file instead",
     "file_download.output": "only the command writes a file",

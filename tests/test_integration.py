@@ -609,3 +609,86 @@ async def test_task_update_empties_what_clear_names(grocy):
     )
     task = await grocy.get_object("tasks", task["id"])
     assert [task[field] for field in fields] == [None] * 4
+
+
+async def test_product_units_need_a_conversion_which_grocy_would_make_up(grocy):
+    units = await _by_name(grocy, "quantity_units")
+    eggs = (await _by_name(grocy, "products"))["Eggs"]
+    piece = next(unit for unit in units.values() if unit["id"] == eggs["qu_id_stock"])
+    other = next(unit for unit in units.values() if unit["id"] != eggs["qu_id_stock"])
+    with pytest.raises(GrocyValidationError, match=f"no conversion from {other['name']}"):
+        await products.product_update(grocy, "Eggs", purchase_unit=other["name"])
+
+    await grocy.create_object(
+        "quantity_unit_conversions",
+        {
+            "from_qu_id": other["id"],
+            "to_qu_id": piece["id"],
+            "factor": 10,
+            "product_id": eggs["id"],
+        },
+    )
+    await products.product_update(grocy, "Eggs", purchase_unit=other["name"])
+    await products.product_add_barcode(grocy, "Eggs", "4001234", 1, other["name"])
+    details = await products.product_details(grocy, "Eggs")
+    assert f"purchase {other['name']}, " in details
+    assert f"1 {other['name']} = 10 {piece['name']}" in details
+    assert f"4001234: 1 {other['name']}" in details
+    assert (await grocy.get_stock_by_barcode("4001234"))["product"]["id"] == eggs["id"]
+    await products.product_add_barcode(grocy, "Eggs", "Ab-12")
+    assert (await grocy.get_stock_by_barcode("aB-12"))["product"]["id"] == eggs["id"]
+    with pytest.raises(GrocyValidationError, match="Ab-12 already belongs to 'Eggs'"):
+        await products.product_add_barcode(grocy, "Garlic", "aB-12")
+    await products.product_remove_barcode(grocy, "4001234")
+    assert "4001234" not in await products.product_details(grocy, "Eggs")
+
+
+async def test_product_update_empties_and_retires_and_brings_back(grocy):
+    await products.product_update(
+        grocy, "Garlic", store="Farmers Market", description="Bulbs", parent_product="Eggs"
+    )
+    fields = ("shopping_location_id", "description", "parent_product_id", "product_group_id")
+    garlic = (await _by_name(grocy, "products"))["Garlic"]
+    assert None not in [garlic[field] for field in fields[:3]]
+    with pytest.raises(GrocyValidationError, match="'Garlic' .* has a parent product itself"):
+        await products.product_update(grocy, "Rice", parent_product="Garlic")
+    await products.product_update(
+        grocy, "Garlic", clear=["store", "description", "parent_product", "product_group"]
+    )
+    garlic = (await _by_name(grocy, "products"))["Garlic"]
+    assert [garlic[field] for field in fields] == [None] * 4
+
+    with pytest.raises(GrocyValidationError, match="still has"):
+        await products.product_update(grocy, "Eggs", active=False)
+    await grocy.create_object(
+        "products",
+        {
+            "name": "Ink",
+            "location_id": garlic["location_id"],
+            "qu_id_stock": garlic["qu_id_stock"],
+            "qu_id_purchase": garlic["qu_id_stock"],
+        },
+    )
+    for active in (False, True):
+        await products.product_update(grocy, "Ink", active=active)
+        state = await products.product_details(grocy, "Ink")
+        assert f"Active: {'yes' if active else 'no'}" in state
+
+
+async def test_new_stock_takes_the_freezing_days_only_in_a_freezer_that_is_named(grocy):
+    await locations.location_create(grocy, "Chest freezer", is_freezer=True)
+    await products.product_update(
+        grocy,
+        "Garlic",
+        location="Chest freezer",
+        default_best_before_days=30,
+        default_best_before_days_after_freezing=7,
+    )
+    before = len(await _entries(grocy, "Garlic"))
+    await stock.stock_add(grocy, "Garlic", 1)
+    await stock.stock_add(grocy, "Garlic", 1, location="Chest freezer")
+    today = (await grocy.get_local_time()).date()
+    added = (await _entries(grocy, "Garlic"))[before:]
+    assert [entry["best_before_date"] for entry in added] == [
+        (today + timedelta(days=days)).isoformat() for days in (30, 7)
+    ]

@@ -27,8 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chore_execute` can `skip` the next date of a chore without marking it as done. Grocy takes the
   chore's product from stock for a skipped date too
 - `location_update` changes a storage location
-- Chores, locations and batteries can be retired with `active` of `chore_update`,
-  `location_update` and `battery_update`, which keeps their history; deleting one loses it
+- Chores, locations, batteries and products can be retired with `active` of `chore_update`,
+  `location_update`, `battery_update` and `product_update`, which keeps their history; deleting one
+  loses it
+- `product_update` changes a product's settings, userfields and picture, and `product_create` takes
+  a description, store, consume location and parent product. A unit that Grocy cannot convert to
+  the stock unit is refused, as Grocy would take 1 for 1
+- `product_add_barcode` and `product_remove_barcode`
 
 ### Changed
 
@@ -56,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `task_create`, `chore_create`, `location_create`, `battery_create` and `battery_update` refuse a
   blank name, which Grocy would store, and drop spaces around a name
 - `battery_details` says when a battery is retired
+- The toolset `product` also offers `catalog_list` and `catalog_create`, for stores and unit
+  conversions, and so does `stock`. These two, `recipe` and `equipment` offer `file_upload`
 
 ### Fixed
 

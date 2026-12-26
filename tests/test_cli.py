@@ -749,6 +749,11 @@ def test_product_create_names_the_duplicates_and_fails():
         None,
         None,
         False,
+        default_consume_location=None,
+        store=None,
+        parent_product=None,
+        description="",
+        description_format="markdown",
     )
 
 

@@ -105,11 +105,19 @@ entity does not have or one named after a word of SQL, such as `group`.
    language. The plugin sets the location and units in the reply; the plugins Grocy ships take
    Grocy's presets for a new product, or else the first location and unit, not data of the item
 4. `product_create("Pencil, HB", "Piece", "Office")` — create the product
-5. `entity_create("product_barcodes", '{"product_id": 51, "barcode": "4006381333931"}')` — add
-   the barcode to it, with the product ID from `product_create`'s reply
+5. `product_add_barcode("Pencil, HB", "4006381333931")` — add the barcode to it
 
 The lookup needs a plugin set as `STOCK_BARCODE_LOOKUP_PLUGIN` in Grocy's `config.php`, and a key
 whose user may edit master data.
+
+### "This product comes in packs of 6"
+
+1. `catalog_list("quantity_units")` — the IDs of the units, here 2 for "Piece" and 3 for "Pack"
+2. `catalog_create("quantity_unit_conversions", {"from_qu_id": 3, "to_qu_id": 2, "factor": 6,
+   "product_id": 12})` — 1 pack is 6 pieces, for this product only
+3. `product_update("Eggs", purchase_unit="Pack")` — refused without step 2, as Grocy would count a
+   pack as one piece
+4. `product_add_barcode("Eggs", "4006381333931", amount=1, unit="Pack")` — the barcode on the pack
 
 ### "These two products are the same"
 
@@ -254,6 +262,9 @@ grocy product copy "Milk, whole" --name "Oat milk"
 grocy product merge-preview "Milk, whole" "Whole milk 1L"
 grocy product merge "Milk, whole" "Whole milk 1L"
 grocy product barcode-lookup 5000112637922
+grocy product update "Whole milk 1L" --store "Local Supermarket" --min-stock-amount 2
+grocy product update "Oat milk" --no-active
+grocy product add-barcode "Whole milk 1L" 5000112637922
 grocy product list --userfield-set shop_ids --field userfields.shop_ids
 
 # Recipes and chores

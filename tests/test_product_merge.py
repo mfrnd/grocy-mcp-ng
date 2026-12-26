@@ -192,7 +192,7 @@ REFUSED = {
                 product(CHILD, "Rye flour", parent_product_id=REMOVE),
             ]
         },
-        "[20] Rye flour. Set their parent_product_id to 3 ",
+        "[20] Rye flour. Set their parent_product to 3 ",
     ),
     "parent of the kept product": (
         {
@@ -201,7 +201,7 @@ REFUSED = {
                 product(REMOVE, "Flour 500g"),
             ]
         },
-        "parent_product_id to null for [3] Flour ",
+        "Empty the parent_product of [3] Flour with product_update",
     ),
     "parent, into a child product": (
         {
@@ -211,7 +211,7 @@ REFUSED = {
                 product(CHILD, "Rye flour", parent_product_id=REMOVE),
             ]
         },
-        "to another product or null",
+        "Change or empty their parent_product (a child product, [3] Flour",
     ),
     "stock for a product without its own": (
         {

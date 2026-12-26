@@ -82,11 +82,14 @@ from grocy_mcp.core.meal_plan import (
 )
 from grocy_mcp.core.product_merge import product_merge, product_merge_preview
 from grocy_mcp.core.products import (
+    product_add_barcode,
     product_barcode_lookup,
     product_copy_data,
     product_create_data,
     product_details,
     product_list_data,
+    product_remove_barcode,
+    product_update,
 )
 from grocy_mcp.core.recipes import (
     recipe_add_ingredient,
@@ -1478,15 +1481,15 @@ def create_mcp_server(
     ) -> str:
         """Show a product's settings, barcodes, unit conversions and stock, items by name and ID.
 
-        Gives its product group, default location, consume location and store, its parent
-        or child products, its four quantity units (stock, purchase, consume, price), min
-        stock amount, due type and default days, its settings for stock, minimums and
-        freezing, its barcodes and its own unit conversions. For an active product it adds
-        the amount in stock and opened, the next due date and the stock value, for a parent
-        each with its active child products, the last and average price and when it was
-        last purchased and used. Grocy keeps prices per stock unit; the price per price unit
-        is derived from them. Grocy gives no stock details for an inactive product. For the
-        stock per location and each child's own stock, use stock_info.
+        Gives its product group, default location, consume location and store, its parent or
+        child products, its four quantity units (stock, purchase, consume, price), min stock
+        amount, due type and default days, its settings for stock, minimums and freezing, its
+        picture, its barcodes and its own unit conversions. For an active product it adds the
+        amount in stock and opened, the next due date and the stock value, for a parent each
+        with its active child products, the last and average price and when it was last
+        purchased and used. Grocy keeps prices per stock unit; the price per price unit is
+        derived from them. Grocy gives no stock details for an inactive product. For the stock
+        per location and each child's own stock, use stock_info.
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
@@ -1508,6 +1511,11 @@ def create_mcp_server(
         min_stock_amount: float | None = None,
         userfields: dict[str, str | int | float | bool | None] | None = None,
         force: bool = False,
+        default_consume_location: NameOrId | None = None,
+        store: NameOrId | None = None,
+        parent_product: NameOrId | None = None,
+        description: str = "",
+        description_format: DescriptionFormat = "markdown",
     ) -> dict:
         """Create a complete product in one call, checking unit, location and duplicates.
 
@@ -1531,6 +1539,14 @@ def create_mcp_server(
                 "notes": "...", "organic": 1}. A null value means "not known" and is
                 skipped.
             force: Create even if a near-duplicate name exists.
+            default_consume_location: Optional name or ID of the location from which stock is
+                used first.
+            store: Optional name or ID of the default store, as catalog_list with
+                shopping_locations lists them.
+            parent_product: Optional name or ID of the product this one is a kind of.
+            description: Optional description.
+            description_format: How the description is given: "markdown" (the default), "plain"
+                (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
         async with _get_client() as client:
             return await product_create_data(
@@ -1543,7 +1559,155 @@ def create_mcp_server(
                 min_stock_amount,
                 userfields,
                 force,
+                default_consume_location=default_consume_location,
+                store=store,
+                parent_product=parent_product,
+                description=description,
+                description_format=description_format,
             )
+
+    @tool(IDEMPOTENT, "stock")
+    async def product_update_tool(
+        product: NameOrId,
+        name: str | None = None,
+        description: str | None = None,
+        description_format: DescriptionFormat = "markdown",
+        product_group: NameOrId | None = None,
+        location: NameOrId | None = None,
+        default_consume_location: NameOrId | None = None,
+        store: NameOrId | None = None,
+        purchase_unit: NameOrId | None = None,
+        consume_unit: NameOrId | None = None,
+        price_unit: NameOrId | None = None,
+        min_stock_amount: float | None = None,
+        default_best_before_days: int | None = None,
+        default_best_before_days_after_open: int | None = None,
+        default_best_before_days_after_freezing: int | None = None,
+        default_best_before_days_after_thawing: int | None = None,
+        due_type: str | None = None,
+        parent_product: NameOrId | None = None,
+        picture_file_name: str | None = None,
+        userfields: dict[str, str | int | float | bool | None] | None = None,
+        active: bool | None = None,
+        clear: list[str] | None = None,
+    ) -> str:
+        """Change a product; only the fields given change.
+
+        Items are given by name or ID and must exist (the error lists the valid values). A unit
+        other than the stock unit is refused as long as Grocy cannot convert it, as it would
+        take 1 for 1: the error says how to create the conversion with catalog_create. The
+        stock unit cannot be changed here, as that converts the product's amounts everywhere.
+
+        Args:
+            product: Product name or numeric ID.
+            name: Optional new name.
+            description: Optional new description. It replaces the whole description: to keep
+                formatting Markdown cannot say, read it with `description_format` "html" and
+                give it back as "html".
+            description_format: How the description is given: "markdown" (the default), "plain"
+                (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
+            product_group: Product group name or ID.
+            location: Name or ID of the default location, where new stock goes.
+            default_consume_location: Name or ID of the location from which stock is used
+                first.
+            store: Name or ID of the default store, as catalog_list with shopping_locations
+                lists them.
+            purchase_unit: Name or ID of the quantity unit the product is bought in; it needs a
+                conversion to the stock unit.
+            consume_unit: Name or ID of the quantity unit Grocy offers for consuming; it needs
+                a conversion to the stock unit.
+            price_unit: Name or ID of the quantity unit Grocy shows prices for; it needs a
+                conversion to the stock unit.
+            min_stock_amount: Minimum stock amount, in the stock unit; 0 for none.
+            default_best_before_days: Days that new stock keeps when no date is given; 0 means
+                due today, -1 never.
+            default_best_before_days_after_open: Days it keeps once opened; 0 leaves the date
+                as it was.
+            default_best_before_days_after_freezing: Days it keeps once frozen, -1 for never
+                due; 0 leaves the date as it was on a transfer to a freezer. New stock added
+                without a date is due after these days, with 0 today, if a freezer is named as
+                its location; otherwise the days for new stock count.
+            default_best_before_days_after_thawing: Days it keeps once thawed; 0 leaves the
+                date as it was.
+            due_type: "best-before" (still fine after the date) or "expiration" (not to be used
+                after it).
+            parent_product: Name or ID of the product this one is a kind of. Grocy knows one
+                level only: neither may the parent have a parent, nor this product children.
+            picture_file_name: Name of a picture that file_upload stored in the group
+                productpictures.
+            userfields: Userfields to set as {userfield: value}, e.g. {"organic": 1}; null
+                empties one, and the others stay.
+            active: False retires the product: Grocy no longer offers it, while its history and
+                the recipes with it stay. Refused as long as some is in stock. True brings it
+                back.
+            clear: Names of what to empty: "description", "product_group",
+                "default_consume_location", "store", "parent_product" or "picture_file_name".
+        """
+        async with _get_client() as client:
+            return await product_update(
+                client,
+                product,
+                name=name,
+                description=description,
+                description_format=description_format,
+                product_group=product_group,
+                location=location,
+                default_consume_location=default_consume_location,
+                store=store,
+                purchase_unit=purchase_unit,
+                consume_unit=consume_unit,
+                price_unit=price_unit,
+                min_stock_amount=min_stock_amount,
+                default_best_before_days=default_best_before_days,
+                default_best_before_days_after_open=default_best_before_days_after_open,
+                default_best_before_days_after_freezing=default_best_before_days_after_freezing,
+                default_best_before_days_after_thawing=default_best_before_days_after_thawing,
+                due_type=due_type,
+                parent_product=parent_product,
+                picture_file_name=picture_file_name,
+                userfields=userfields,
+                active=active,
+                clear=clear,
+            )
+
+    @tool(ADDITIVE, "stock")
+    async def product_add_barcode_tool(
+        product: NameOrId,
+        barcode: str,
+        amount: float | None = None,
+        unit: NameOrId | None = None,
+        store: NameOrId | None = None,
+        note: str | None = None,
+    ) -> str:
+        """Add a barcode to a product, so that stock_barcode and Grocy's scanner find it. A
+        barcode belongs to one product only; one in use is refused, naming its product.
+
+        Args:
+            product: Product name or numeric ID.
+            barcode: The exact barcode string (e.g. "5000112637922").
+            amount: How much the package with this barcode holds, which Grocy fills in when it
+                is scanned.
+            unit: Name or ID of the quantity unit `amount` is in, the stock unit when omitted;
+                it needs a conversion to the stock unit.
+            store: Name or ID of the store that sells it, as catalog_list with
+                shopping_locations lists them.
+            note: Optional note.
+        """
+        async with _get_client() as client:
+            return await product_add_barcode(
+                client, product, barcode, amount=amount, unit=unit, store=store, note=note
+            )
+
+    @tool(IDEMPOTENT, "stock")
+    async def product_remove_barcode_tool(barcode: str) -> str:
+        """Remove a barcode from the product it belongs to; product_details shows a product's
+        barcodes.
+
+        Args:
+            barcode: The exact barcode string (e.g. "5000112637922").
+        """
+        async with _get_client() as client:
+            return await product_remove_barcode(client, barcode)
 
     @tool(ADDITIVE, "stock")
     async def product_copy_tool(product: NameOrId, name: str | None = None) -> dict:
@@ -1552,8 +1716,8 @@ def create_mcp_server(
         Copies the product's settings (group, locations, quantity units, best-before defaults,
         parent product and the rest) and its product-specific unit conversions. Stock, barcodes
         and userfields are not copied. Without a name, Grocy calls the copy "Copy of <name>" in
-        its own language. If renaming fails, the copy is kept and the error gives its ID: rename
-        it with entity_update instead of copying again.
+        its own language. If renaming fails, the copy is kept and the error gives its ID:
+        rename it with product_update instead of copying again.
 
         Args:
             product: Product name or ID to copy.
@@ -1609,17 +1773,17 @@ def create_mcp_server(
         """Ask Grocy's external barcode lookup plugin what it knows about a barcode.
 
         Grocy makes the request, to the plugin's source on the internet (Open Food Facts for
-        OpenFoodFactsBarcodeLookupPlugin), and creates nothing. The reply gives the name and image
-        URL the plugin found, or says that it found nothing. The Open Food Facts plugin looks up
-        only the digits of a barcode and drops its other characters, and it also reports nothing
-        found when its site answers with an error. The location and units in the reply are set by
-        the plugin: the plugins Grocy ships take Grocy's presets for a new product, or else the
-        first location and unit, not data of the item. Names from public databases can be poor,
-        partial or in another language: settle the name, unit and location with the user before
-        product_create, then add the barcode with entity_create on product_barcodes, with the
-        product ID in product_create's reply. It does not look at Grocy's own products:
-        stock_barcode finds a barcode Grocy already knows. The key's user needs the permission to
-        edit master data, and Grocy needs a lookup plugin configured (STOCK_BARCODE_LOOKUP_PLUGIN).
+        OpenFoodFactsBarcodeLookupPlugin), and creates nothing. The reply gives the name and
+        image URL the plugin found, or says that it found nothing. The Open Food Facts plugin
+        looks up only the digits of a barcode and drops its other characters, and it also
+        reports nothing found when its site answers with an error. The location and units in
+        the reply are set by the plugin: the plugins Grocy ships take Grocy's presets for a new
+        product, or else the first location and unit, not data of the item. Names from public
+        databases can be poor, partial or in another language: settle the name, unit and
+        location with the user before product_create, then add the barcode with
+        product_add_barcode. It does not look at Grocy's own products: stock_barcode finds a
+        barcode Grocy already knows. The key's user needs the permission to edit master data,
+        and Grocy needs a lookup plugin configured (STOCK_BARCODE_LOOKUP_PLUGIN).
 
         Args:
             barcode: The exact barcode string (e.g. "5000112637922").
@@ -2146,7 +2310,7 @@ def create_mcp_server(
 
     # ---------------------------------------------------------------- Catalog
 
-    @tool(READ_ONLY, "stock", "shopping-list", "meal-plan", "task")
+    @tool(READ_ONLY, "stock", "product", "shopping-list", "meal-plan", "task")
     async def catalog_list_tool(entity: str, query: str | None = None) -> list[dict]:
         """List the records of a catalog entity: the shopping lists, stores, units and the like.
 
@@ -2173,14 +2337,17 @@ def create_mcp_server(
         async with _get_client() as client:
             return await catalog_details_data(client, entity, obj_id)
 
-    @tool(ADDITIVE)
+    @tool(ADDITIVE, "stock", "product")
     async def catalog_create_tool(entity: str, data: JsonObject) -> str:
         """Create a record in a catalog entity, e.g. a product group or a unit.
 
         Args:
             entity: Catalog entity that can be written, e.g. product_groups;
                 products_last_purchased and products_average_price are read-only.
-            data: JSON object of the new record's fields, e.g. {"name": "Spices"}.
+            data: JSON object of the new record's fields, e.g. {"name": "Spices"}. A
+                quantity_unit_conversions record says how many of one unit another is: with
+                {"from_qu_id": 3, "to_qu_id": 2, "factor": 6} 1 of unit 3 is 6 of unit 2, for
+                all products, or with a "product_id" for that one only.
         """
         async with _get_client() as client:
             return await catalog_create(client, entity, data)
