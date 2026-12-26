@@ -34,7 +34,7 @@ dependencies = [
     "platformdirs>=4.0",
     "tzdata>=2024.1",
     "markdownify>=1.2",
-    "markdown-it-py>=3.0",
+    "markdown-it-py>=4.4",
 ]
 
 [project.optional-dependencies]
