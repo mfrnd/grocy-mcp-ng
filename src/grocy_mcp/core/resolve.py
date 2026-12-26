@@ -39,6 +39,7 @@ _SINGULAR = {
     "shopping_locations": "store",
     "batteries": "battery",
     "equipment": "equipment item",
+    "task_categories": "task category",
 }
 # Where the entity's name does not read as its plural
 _PLURAL = {"shopping_locations": "stores", "equipment": "equipment items"}

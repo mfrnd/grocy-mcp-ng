@@ -31,14 +31,17 @@ import pytest
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core import (
+    batteries,
     chores,
     files,
+    locations,
     meal_plan,
     product_merge,
     products,
     recipes,
     shopping,
     stock,
+    tasks,
 )
 from grocy_mcp.exceptions import GrocyValidationError, GrocyVersionError
 from testbed import config as testbed_config
@@ -482,3 +485,127 @@ async def test_chore_undo_takes_back_the_execution_but_not_the_product_consumed(
     state = await _chore(grocy, chore["id"])
     assert (state["last_tracked_time"], state["next_estimated_execution_time"]) == (None, due)
     assert await _held(grocy, "Eggs") == {("Fridge", "unopened"): 4}
+
+
+async def test_chore_skip_passes_over_one_date_and_still_consumes(grocy):
+    """Grocy takes the product for a skipped date as well, as chore_execute says."""
+    now = await grocy.get_local_time()
+    first = (now + timedelta(days=3)).date()
+    await chores.chore_create(
+        grocy,
+        "Feed the fish",
+        period_type="daily",
+        start_date=first.isoformat(),
+        product="Eggs",
+        product_amount=2,
+    )
+    chore = (await _by_name(grocy, "chores"))["Feed the fish"]["id"]
+
+    await chores.chore_execute(grocy, "Feed the fish", skip=True)
+    due = (await _chore(grocy, chore))["next_estimated_execution_time"]
+    assert due == f"{first + timedelta(days=1)} 23:59:59"
+    assert await _held(grocy, "Eggs") == {("Fridge", "unopened"): 4}
+    assert (await grocy.get_chore(chore))["tracked_count"] == 0  # skipped, not done
+
+    await chores.chore_undo(grocy, "Feed the fish")
+    due = (await _chore(grocy, chore))["next_estimated_execution_time"]
+    assert due == f"{first} 23:59:59"
+
+    await grocy.delete_object("products", (await _by_name(grocy, "products"))["Eggs"]["id"])
+    assert "a product that no longer exists" in await chores.chore_details(grocy, "Feed the fish")
+
+
+async def test_chore_undo_says_that_grocy_keeps_the_date_of_a_weekly_chore(grocy):
+    """If this fails, Grocy has fixed it: take it out of the description of chore_undo."""
+    today = (await grocy.get_local_time()).date()
+    last = today - timedelta(days=today.weekday())
+    skipped = last + timedelta(days=7)
+    chore = "Turn the compost"
+    await chores.chore_create(
+        grocy, chore, period_type="weekly", weekdays=["monday"], start_date=last.isoformat()
+    )
+    await chores.chore_execute(grocy, chore, tracked_time=last.isoformat())
+    assert f"Next: {skipped}" in await chores.chore_details(grocy, chore)
+    reply = await chores.chore_execute(grocy, chore, skip=True)
+    assert f"Next: {skipped + timedelta(days=7)}" in reply
+
+    assert f"Next: {skipped + timedelta(days=7)}" in await chores.chore_undo(grocy, chore)
+    await chores.chore_update(grocy, chore, rescheduled_date=skipped.isoformat())
+    assert f"Next: {skipped}" in await chores.chore_details(grocy, chore)
+
+
+async def test_chore_update_moves_the_next_time_only_and_changes_who_does_it(grocy):
+    user = (await grocy.get_current_user())["id"]
+    await chores.chore_create(grocy, "Bins", period_type="daily", start_date="2026-01-05")
+    chore = (await _by_name(grocy, "chores"))["Bins"]["id"]
+    now = await grocy.get_local_time()
+    moved = (now + timedelta(days=9)).date()
+
+    async def state() -> tuple[str, int | None]:
+        row = await _chore(grocy, chore)
+        return row["next_estimated_execution_time"], row["next_execution_assigned_to_user_id"]
+
+    await chores.chore_update(grocy, "Bins", rescheduled_date=f"{moved}", reassigned_to=user)
+    assert await state() == (f"{moved} 23:59:59", user)
+    await chores.chore_update(grocy, "Bins", clear=["rescheduled_date", "reassigned_to"])
+    assert await state() == ("2026-01-05 23:59:59", None)
+
+    await chores.chore_update(grocy, "Bins", rescheduled_date=f"{moved}", reassigned_to=user)
+    await chores.chore_execute(grocy, "Bins")
+    tomorrow = (now + timedelta(days=1)).date()
+    assert await state() == (f"{tomorrow} 23:59:59", None)
+
+    for assignment in ("in-alphabetical-order", "who-least-did-first", "random"):
+        await chores.chore_update(grocy, "Bins", assignment_type=assignment, assigned_to=[user])
+        assert (await state())[1] == user, assignment
+        await chores.chore_update(grocy, "Bins", assignment_type="no-assignment")
+        assert (await state())[1] is None, assignment
+
+    await chores.chore_update(grocy, "Bins", period_type="monthly", day_of_month=5)
+    next_month = (now.replace(day=1) + timedelta(days=32)).replace(day=5).date()
+    assert (await state())[0] == f"{next_month} 23:59:59"
+    await chores.chore_update(grocy, "Bins", period_type="hourly", period_interval=5)
+    assert (await state())[0] == f"{now.date()} 05:00:00"  # a day's chore was done at 00:00
+
+
+async def test_what_is_retired_leaves_the_lists_but_not_grocy(grocy):
+    chore, battery = "Take out recycling", "Kitchen Scale Battery"
+
+    async def listed() -> tuple[bool, bool, bool]:
+        return (
+            chore in await chores.chore_list(grocy),
+            battery in await batteries.battery_list(grocy),
+            "(inactive)" not in await locations.location_list(grocy),
+        )
+
+    held = await _held(grocy, "Rice")
+    for active in (False, True):
+        await chores.chore_update(grocy, chore, active=active)
+        await batteries.battery_update(grocy, battery, active=active)
+        await locations.location_update(grocy, "Pantry", active=active)
+        assert await listed() == (active, active, active)
+        for details in (
+            await chores.chore_details(grocy, chore),
+            await batteries.battery_details(grocy, battery),
+        ):
+            assert ("Active: no" in details) == (not active)
+        if not active:
+            with pytest.raises(GrocyValidationError, match="Source location does not exist"):
+                await stock.stock_transfer(grocy, "Rice", 1, "Fridge", from_location="Pantry")
+        assert await _held(grocy, "Rice") == held
+
+
+async def test_task_update_empties_what_clear_names(grocy):
+    task = (await _by_name(grocy, "tasks"))["Wipe fridge shelves"]
+    user = (await grocy.get_current_user())["id"]
+    fields = ("due_date", "category_id", "assigned_to_user_id", "description")
+    await tasks.task_update(
+        grocy, task["id"], due_date="2026-12-30", category="Groceries", assigned_to=user
+    )
+    line = next(row for row in (await tasks.task_list(grocy)).splitlines() if "Wipe" in row)
+    assert "due: 2026-12-30 — category: Groceries — assigned to:" in line
+    await tasks.task_update(
+        grocy, task["id"], clear=["due_date", "category", "assigned_to", "description"]
+    )
+    task = await grocy.get_object("tasks", task["id"])
+    assert [task[field] for field in fields] == [None] * 4

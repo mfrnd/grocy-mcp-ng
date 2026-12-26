@@ -19,6 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `recipe_create` and `recipe_create_by_name` take `base_servings`, the servings that the amounts
   are for, and `recipe_update` sets `desired_servings` and `base_servings`
 - `print_shopping_list_thermal` takes a `list_id`; it could only print list 1
+- `task_update` changes a task's name, due date, person, description or category, and
+  `task_create` takes a category
+- `chore_details` shows a chore's settings, when it was done last and whose turn it is, and
+  `chore_update` changes them: the schedule, who does it, the product it takes from stock, or only
+  the next date and person. `chore_create` takes who does it and the product too
+- `chore_execute` can `skip` the next date of a chore without marking it as done. Grocy takes the
+  chore's product from stock for a skipped date too
+- `location_update` changes a storage location
+- Chores, locations and batteries can be retired with `active` of `chore_update`,
+  `location_update` and `battery_update`, which keeps their history; deleting one loses it
 
 ### Changed
 
@@ -37,10 +47,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The descriptions say what an agent could not know: that amounts are in the product's stock unit,
   that `file_upload` does not yet attach a picture to its product or recipe, and that
   `calendar_sharing_link` creates the link when there is none
+- `task_list` names the category of a task instead of its ID, and shows the start of the
+  description
+- The toolset `task` also offers `catalog_list`, which gives the task categories
+- `chore_list` and `chore_overdue` say whose turn it is, and `chore_overdue` gives the IDs
+- `chore_undo` says when the chore is due then, as Grocy keeps the later date of a weekly chore
+- `location_list` marks the locations that are inactive
+- `task_create`, `chore_create`, `location_create`, `battery_create` and `battery_update` refuse a
+  blank name, which Grocy would store, and drop spaces around a name
+- `battery_details` says when a battery is retired
 
 ### Fixed
 
 - `shopping_list_clear` refuses a list ID of 0, for which Grocy cleared list 1
+- `battery_list` no longer lists the inactive batteries when there is no active one
 
 ## [0.8.1] - 2026-12-26
 

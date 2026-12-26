@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Collection, Iterable, Mapping
 from datetime import date, datetime
 from typing import Annotated, Any
 
@@ -116,6 +117,36 @@ async def grocy_time_input(client: GrocyClient, value: str, field: str) -> str:
     if when.tzinfo is not None:
         when = when.astimezone(await client.get_time_zone()).replace(tzinfo=None)
     return when.strftime(GROCY_TIME_FORMAT)
+
+
+def require_name(name: str) -> str:
+    """The name without spaces around it; a blank one is refused, which Grocy would store."""
+    if not name.strip():
+        raise GrocyValidationError("name must not be blank.")
+    return name.strip()
+
+
+def require_clearable(
+    clear: list[str] | None, clearable: Collection[str], given: Mapping[str, object]
+) -> list[str]:
+    """The names in `clear`, each one of `clearable` and not also among the values `given`."""
+    names = list(dict.fromkeys(clear or []))
+    if unknown := [name for name in names if name not in clearable]:
+        raise GrocyValidationError(
+            f"clear cannot empty {', '.join(unknown)}; it takes: {', '.join(clearable)}."
+        )
+    if both := [name for name in names if given.get(name) is not None]:
+        raise GrocyValidationError(f"Give either a new value or clear for {', '.join(both)}.")
+    return names
+
+
+def changes_text(changes: Mapping[str, object], cleared: Iterable[str] = ()) -> str:
+    """What an update changed, for its reply: "due_date 2026-12-30, description, note cleared".
+
+    A value of None names the field alone, for a text too long to repeat.
+    """
+    parts = [name if value is None else f"{name} {value}" for name, value in changes.items()]
+    return ", ".join([*parts, *(f"{name} cleared" for name in cleared)])
 
 
 def format_due_date(value: object) -> str:

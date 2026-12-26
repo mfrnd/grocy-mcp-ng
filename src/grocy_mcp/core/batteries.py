@@ -6,7 +6,14 @@ from datetime import timedelta
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import resolve_entity
-from grocy_mcp.core.utils import format_next_time, grocy_time_input, parse_datetime
+from grocy_mcp.core.utils import (
+    changes_text,
+    format_next_time,
+    grocy_time_input,
+    is_truthy_value,
+    parse_datetime,
+    require_name,
+)
 
 
 async def battery_list(client: GrocyClient) -> str:
@@ -31,7 +38,7 @@ async def battery_list_data(client: GrocyClient) -> list[dict]:
     battery_map = {battery["id"]: battery for battery in batteries}
     current = await client.get_batteries()
     rows = []
-    for entry in current or [{"battery_id": battery["id"]} for battery in batteries]:
+    for entry in current:
         battery = battery_map.get(entry.get("battery_id"), {})
         rows.append(
             {
@@ -52,6 +59,8 @@ async def battery_details(client: GrocyClient, battery: str) -> str:
         data["next_estimated_charge_time"], "unknown"
     )
     lines = [f"Battery details for '{data.get('name', battery)}':"]
+    if not is_truthy_value(data.get("active", 1)):
+        lines.append("  Active: no")
     for field in (
         "id",
         "description",
@@ -179,6 +188,7 @@ async def battery_create(
     description: str = "",
 ) -> str:
     """Create a battery object."""
+    name = require_name(name)
     data: dict[str, object] = {"name": name, "charge_interval_days": charge_interval_days}
     if used_in:
         data["used_in"] = used_in
@@ -195,17 +205,26 @@ async def battery_update(
     used_in: str | None = None,
     charge_interval_days: int | None = None,
     description: str | None = None,
+    active: bool | None = None,
 ) -> str:
     """Update a battery object."""
     battery_id = await resolve_entity(client, "batteries", battery)
     data: dict[str, object] = {}
     if name is not None:
-        data["name"] = name
+        data["name"] = require_name(name)
     if used_in is not None:
         data["used_in"] = used_in
     if charge_interval_days is not None:
         data["charge_interval_days"] = charge_interval_days
     if description is not None:
         data["description"] = description
+    changes = dict(data)
+    if active is not None:
+        data["active"] = int(active)
+        changes["active"] = "yes" if active else "no"
+    if name is not None:
+        changes["name"] = f"'{data['name']}'"
+    if description is not None:
+        changes["description"] = None
     await client.update_object("batteries", battery_id, data)
-    return f"Battery '{battery}' updated."
+    return f"Battery '{battery}' updated: {changes_text(changes)}."

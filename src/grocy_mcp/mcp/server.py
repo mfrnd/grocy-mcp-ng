@@ -41,10 +41,12 @@ from grocy_mcp.core.batteries import (
 from grocy_mcp.core.calendar import calendar_ical, calendar_summary_data
 from grocy_mcp.core.chores import (
     chore_create,
+    chore_details,
     chore_execute,
     chore_list,
     chore_overdue,
     chore_undo,
+    chore_update,
 )
 from grocy_mcp.core.descriptions import (
     LIST_DESCRIPTION_LENGTH,
@@ -68,7 +70,7 @@ from grocy_mcp.core.files import (
     print_shopping_list_thermal,
     print_stock_entry_label,
 )
-from grocy_mcp.core.locations import location_create, location_list
+from grocy_mcp.core.locations import location_create, location_list, location_update
 from grocy_mcp.core.meal_plan import (
     meal_plan_add,
     meal_plan_add_to_shopping_list,
@@ -151,7 +153,14 @@ from grocy_mcp.core.system import (
     system_info,
     system_user_list,
 )
-from grocy_mcp.core.tasks import task_complete, task_create, task_delete, task_list, task_undo
+from grocy_mcp.core.tasks import (
+    task_complete,
+    task_create,
+    task_delete,
+    task_list,
+    task_undo,
+    task_update,
+)
 from grocy_mcp.core.utils import NameOrId
 from grocy_mcp.core.workflows import (
     workflow_match_products_preview_data,
@@ -1622,27 +1631,41 @@ def create_mcp_server(
 
     @tool(READ_ONLY)
     async def chore_list_tool() -> str:
-        """List all chores with their IDs and next scheduled execution time.
+        """List all chores with their IDs, next scheduled execution time and whose turn it is.
 
-        Use this to see what chores exist and when they are due next.
+        Use this to see what chores exist and when they are due next. Retired chores are left out.
         """
         async with _get_client() as client:
             return await chore_list(client)
 
     @tool(READ_ONLY)
     async def chore_overdue_tool() -> str:
-        """List chores that are past their scheduled execution time.
+        """List chores that are past their scheduled execution time, and whose turn it is.
 
         Returns only chores where the next execution time is in the past.
         """
         async with _get_client() as client:
             return await chore_overdue(client)
 
+    @tool(READ_ONLY)
+    async def chore_details_tool(chore: NameOrId) -> str:
+        """Show a chore: its schedule, when it was done last and by whom, when it is due next,
+        whose turn it is and which product it takes from stock.
+
+        Args:
+            chore: Chore name (e.g. "Vacuum living room") or numeric chore ID.
+        """
+        async with _get_client() as client:
+            return await chore_details(client, chore)
+
     @tool(DESTRUCTIVE)
     async def chore_execute_tool(
-        chore: NameOrId, done_by: int | None = None, tracked_time: str | None = None
+        chore: NameOrId,
+        done_by: int | None = None,
+        tracked_time: str | None = None,
+        skip: bool = False,
     ) -> str:
-        """Mark a chore as done.
+        """Mark a chore as done, or skip its next date.
 
         This records an execution and advances the next scheduled time from it. A chore that
         consumes a product takes it from stock; if too little is there, Grocy consumes nothing but
@@ -1657,15 +1680,25 @@ def create_mcp_server(
                 a date and time such as "2026-12-19 18:00" in Grocy's local time; one with Z
                 or an offset such as "2026-12-19T17:00:00Z" is converted to it. A chore Grocy
                 tracks by date only keeps the day.
+            skip: Pass over the next date without marking the chore as done; `tracked_time` is
+                then the date it was due unless given; today's date there passes over all the
+                dates an overdue chore has missed. The reply says when it is due next, which
+                stays the same for an "adaptive" chore done less than twice. Whose turn is next
+                follows from `done_by`, so give the user who was to do it. A chore without a
+                schedule has none to skip, and Grocy takes the chore's product from stock for a
+                skipped date too; to only move a date use chore_update.
         """
         async with _get_client() as client:
-            return await chore_execute(client, chore, done_by, tracked_time)
+            return await chore_execute(client, chore, done_by, tracked_time, skip)
 
     @tool(DESTRUCTIVE)
     async def chore_undo_tool(chore: NameOrId) -> str:
-        """Undo the most recent execution of a chore.
+        """Undo the most recent execution of a chore, or the most recent skip.
 
-        Removes the last recorded execution and reverts the schedule.
+        Takes back the last recorded execution; the reply says when the chore is due then.
+        Grocy keeps the later date of a weekly chore that was done or skipped before that; set
+        the old one with chore_update. What the chore took from stock stays taken, and a next
+        date that had been moved with chore_update is not moved again.
 
         Args:
             chore: Chore name (e.g. "Vacuum living room") or numeric chore ID.
@@ -1682,6 +1715,10 @@ def create_mcp_server(
         day_of_month: int | None = None,
         start_date: str | None = None,
         description: str = "",
+        assignment_type: str = "no-assignment",
+        assigned_to: list[int] | None = None,
+        product: NameOrId | None = None,
+        product_amount: float | None = None,
     ) -> str:
         """Create a new chore in Grocy, optionally on a schedule.
 
@@ -1698,6 +1735,15 @@ def create_mcp_server(
             start_date: First due date (YYYY-MM-DD); now on the Grocy server when
                 omitted.
             description: Optional description.
+            assignment_type: How Grocy chooses who is next among `assigned_to`: "no-assignment"
+                (nobody), "in-alphabetical-order" (in turn, by name), "who-least-did-first" or
+                "random". With one user, each of the last three is always that one.
+            assigned_to: IDs of the Grocy users the chore is shared among, as system_user_list
+                lists them. An ID that no user has is refused. Without the permission
+                USERS_READ only the key's own ID can be checked, and any other is refused.
+            product: Optional name or ID of a product that the chore takes from stock each time
+                it is done; needs `product_amount`.
+            product_amount: How much of `product` it takes, in the product's stock unit.
         """
         async with _get_client() as client:
             return await chore_create(
@@ -1709,6 +1755,93 @@ def create_mcp_server(
                 day_of_month,
                 start_date,
                 description,
+                assignment_type=assignment_type,
+                assigned_to=assigned_to,
+                product=product,
+                product_amount=product_amount,
+            )
+
+    @tool(DESTRUCTIVE)
+    async def chore_update_tool(
+        chore: NameOrId,
+        name: str | None = None,
+        period_type: str | None = None,
+        period_interval: int | None = None,
+        weekdays: list[str] | None = None,
+        day_of_month: int | None = None,
+        start_date: str | None = None,
+        description: str | None = None,
+        assignment_type: str | None = None,
+        assigned_to: list[int] | None = None,
+        rescheduled_date: str | None = None,
+        reassigned_to: int | None = None,
+        product: NameOrId | None = None,
+        product_amount: float | None = None,
+        active: bool | None = None,
+        clear: list[str] | None = None,
+    ) -> str:
+        """Change a chore; only the fields given change.
+
+        For a single exception to the schedule use `rescheduled_date` and `reassigned_to`: they
+        hold for the next time only, and Grocy forgets them once the chore is done or skipped.
+        When something about who does the chore changes, Grocy chooses again whose turn it is;
+        chore_details shows the result.
+
+        Args:
+            chore: Chore name (e.g. "Vacuum living room") or numeric chore ID.
+            name: Optional new name.
+            period_type: Optional new kind of schedule: "manually" (no schedule), "hourly",
+                "daily", "weekly", "monthly", "yearly" or "adaptive" (from how often it was
+                done before).
+            period_interval: Optional: repeat every this many hours, days, weeks, months or
+                years. It stays when only `period_type` changes.
+            weekdays: English day names, which replace the days before; for "weekly" only, and
+                required when a chore becomes weekly.
+            day_of_month: 1 to 31; for "monthly" only, and required when a chore becomes
+                monthly.
+            start_date: Optional new start (YYYY-MM-DD), at the same time of day as before. It
+                is the due date of a chore never done yet, and gives a yearly one its day of
+                the year; otherwise the next date follows from when the chore was done last.
+            description: Optional new description.
+            assignment_type: Optional: how Grocy chooses who is next among `assigned_to`:
+                "no-assignment" (nobody), "in-alphabetical-order" (in turn, by name),
+                "who-least-did-first" or "random". With one user, each of the last three is
+                always that one.
+            assigned_to: IDs of the Grocy users the chore is shared among, as system_user_list
+                lists them; they replace those before. An ID that no user has is refused.
+                Without the permission USERS_READ only the key's own ID can be checked, and any
+                other is refused.
+            rescheduled_date: Move the next time only: a date such as "2026-12-30", or a date
+                and time such as "2026-12-30 18:00" in Grocy's local time.
+            reassigned_to: ID of the Grocy user who does it the next time only.
+            product: Optional name or ID of a product that the chore takes from stock each time
+                it is done; needs `product_amount`.
+            product_amount: How much of `product` it takes, in the product's stock unit. Alone,
+                it changes the amount of the product the chore has.
+            active: False retires the chore: it is no longer due nor listed, and keeps its
+                history. Its name and ID still work here, to bring it back with true.
+            clear: Names of what to empty: "description", "rescheduled_date", "reassigned_to"
+                or "product".
+        """
+        async with _get_client() as client:
+            return await chore_update(
+                client,
+                chore,
+                name=name,
+                period_type=period_type,
+                period_interval=period_interval,
+                weekdays=weekdays,
+                day_of_month=day_of_month,
+                start_date=start_date,
+                description=description,
+                assignment_type=assignment_type,
+                assigned_to=assigned_to,
+                rescheduled_date=rescheduled_date,
+                reassigned_to=reassigned_to,
+                product=product,
+                product_amount=product_amount,
+                active=active,
+                clear=clear,
             )
 
     # --------------------------------------------------------------- Location
@@ -1717,7 +1850,7 @@ def create_mcp_server(
     async def location_list_tool() -> str:
         """List all storage locations in Grocy.
 
-        Shows location names, IDs, and whether each is a freezer.
+        Shows location names, IDs, and whether each is a freezer or retired (inactive).
         """
         async with _get_client() as client:
             return await location_list(client)
@@ -1736,11 +1869,40 @@ def create_mcp_server(
         async with _get_client() as client:
             return await location_create(client, name, is_freezer, description)
 
+    @tool(IDEMPOTENT, "stock")
+    async def location_update_tool(
+        location: NameOrId,
+        name: str | None = None,
+        is_freezer: bool | None = None,
+        description: str | None = None,
+        active: bool | None = None,
+    ) -> str:
+        """Change a storage location; only the fields given change.
+
+        Args:
+            location: Location name or numeric ID.
+            name: Optional new name.
+            is_freezer: Whether this location is a freezer.
+            description: Optional new description; "" empties it.
+            active: False retires the location: Grocy no longer offers it, and stock that lies
+                there stays, but can no longer be transferred, so move it first. True brings it
+                back.
+        """
+        async with _get_client() as client:
+            return await location_update(
+                client,
+                location,
+                name=name,
+                is_freezer=is_freezer,
+                description=description,
+                active=active,
+            )
+
     # ------------------------------------------------------------------- Task
 
     @tool(READ_ONLY)
     async def task_list_tool(show_done: bool = False) -> str:
-        """List tasks (to-do items separate from chores).
+        """List tasks (to-do items separate from chores), with the start of each description.
 
         By default shows only incomplete tasks.
 
@@ -1756,6 +1918,7 @@ def create_mcp_server(
         due_date: str | None = None,
         assigned_to: int | None = None,
         description: str = "",
+        category: NameOrId | None = None,
     ) -> str:
         """Create a new task.
 
@@ -1767,9 +1930,51 @@ def create_mcp_server(
                 permission USERS_READ only the key's own ID can be checked, and any other is
                 refused.
             description: Optional longer description or notes.
+            category: Optional name or ID of a task category, as catalog_list with
+                task_categories lists them.
         """
         async with _get_client() as client:
-            return await task_create(client, name, due_date, assigned_to, description)
+            return await task_create(
+                client, name, due_date, assigned_to, description, category=category
+            )
+
+    @tool(IDEMPOTENT)
+    async def task_update_tool(
+        task_id: int,
+        name: str | None = None,
+        due_date: str | None = None,
+        assigned_to: int | None = None,
+        description: str | None = None,
+        category: NameOrId | None = None,
+        clear: list[str] | None = None,
+    ) -> str:
+        """Change a task; only the fields given change. To tick it off use task_complete.
+
+        Args:
+            task_id: The task ID (from task_list output).
+            name: Optional new name.
+            due_date: Optional new due date in YYYY-MM-DD format.
+            assigned_to: Optional ID of the Grocy user to assign the task to, as
+                system_user_list lists them. An ID that no user has is refused. Without the
+                permission USERS_READ only the key's own ID can be checked, and any other is
+                refused.
+            description: Optional new description or notes.
+            category: Optional name or ID of another task category, as catalog_list with
+                task_categories lists them.
+            clear: Names of what to empty: "due_date", "assigned_to", "category" or
+                "description".
+        """
+        async with _get_client() as client:
+            return await task_update(
+                client,
+                task_id,
+                name=name,
+                due_date=due_date,
+                assigned_to=assigned_to,
+                description=description,
+                category=category,
+                clear=clear,
+            )
 
     @tool(IDEMPOTENT)
     async def task_complete_tool(task_id: int, done_time: str | None = None) -> str:
@@ -1941,7 +2146,7 @@ def create_mcp_server(
 
     # ---------------------------------------------------------------- Catalog
 
-    @tool(READ_ONLY, "stock", "shopping-list", "meal-plan")
+    @tool(READ_ONLY, "stock", "shopping-list", "meal-plan", "task")
     async def catalog_list_tool(entity: str, query: str | None = None) -> list[dict]:
         """List the records of a catalog entity: the shopping lists, stores, units and the like.
 
@@ -1988,7 +2193,10 @@ def create_mcp_server(
             entity: Catalog entity that can be written, e.g. product_groups;
                 products_last_purchased and products_average_price are read-only.
             obj_id: Record ID.
-            data: JSON object of the fields to change, e.g. {"name": "Herbs"}.
+            data: JSON object of the fields to change, e.g. {"name": "Herbs"}. {"active": 0}
+                retires a record, which Grocy then no longer offers but which stays where it is
+                used; shopping_lists, meal_plan_sections and quantity_unit_conversions have no
+                such field.
         """
         async with _get_client() as client:
             return await catalog_update(client, entity, obj_id, data)
@@ -2085,6 +2293,7 @@ def create_mcp_server(
         used_in: str | None = None,
         charge_interval_days: int | None = None,
         description: str | None = None,
+        active: bool | None = None,
     ) -> str:
         """Update a battery; only the fields given change.
 
@@ -2094,10 +2303,12 @@ def create_mcp_server(
             used_in: Optional new text saying what the battery is used in.
             charge_interval_days: Optional new number of days between charges; 0 tracks none.
             description: Optional new description.
+            active: False retires the battery: it is no longer due nor listed, and keeps its
+                history. Its name and ID still work here, to bring it back with true.
         """
         async with _get_client() as client:
             return await battery_update(
-                client, battery, name, used_in, charge_interval_days, description
+                client, battery, name, used_in, charge_interval_days, description, active=active
             )
 
     # -------------------------------------------------------------- Equipment
@@ -2478,7 +2689,7 @@ def create_mcp_server(
         such as 'stock' (listed by entity_list) cannot be updated; use the stock_* tools for
         stock. A 'userfields' key is rejected: use entity_set_userfields for userfields. Prefer
         the update command of the entity's own group where there is one, such as
-        shopping_list_update for an item on a shopping list.
+        shopping_list_update for an item on a shopping list, task_update or chore_update.
 
         Args:
             entity: Entity type name (e.g. 'products', 'locations').

@@ -159,10 +159,11 @@ group: `stock`, `product`, `location`, `shopping-list`, `recipe`, `meal-plan`, `
 `battery`, `equipment`, `calendar`, `file`, `print`, `catalog`, `workflow` and `entity` (the
 generic entity tools and userfields). A set also brings the tools of other groups that work on it:
 `stock` the product and location tools and the stock workflows, `shopping-list` what adds a recipe
-or the meal plan to it and the shopping workflows, `meal-plan` its workflow, and these three
-`catalog_list`, which gives the IDs of stores, shopping lists and meal plan sections. System
-information, the list of users and the discover tools are always on. A kitchen agent might take
-`--toolsets stock,shopping-list,recipe,meal-plan`. An unknown name stops the server at start.
+or the meal plan to it and the shopping workflows, `meal-plan` its workflow, and these three and
+`task` the tool `catalog_list`, which gives the IDs of stores, shopping lists, meal plan sections
+and task categories. System information, the list of users and the discover tools are always on. A
+kitchen agent might take `--toolsets stock,shopping-list,recipe,meal-plan`. An unknown name stops
+the server at start.
 
 Each tool tells clients what it does to Grocy through the MCP tool annotations: `readOnlyHint` on
 the tools that only read (the lists, details, views, previews and discover tools), and

@@ -3,8 +3,16 @@
 from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
+from grocy_mcp.core.descriptions import description_excerpt
+from grocy_mcp.core.resolve import resolve_item
 from grocy_mcp.core.users import require_users
-from grocy_mcp.core.utils import grocy_time_input, require_dates
+from grocy_mcp.core.utils import (
+    changes_text,
+    grocy_time_input,
+    require_clearable,
+    require_dates,
+    require_name,
+)
 
 
 async def task_list(client: GrocyClient, show_done: bool = False) -> str:
@@ -16,6 +24,11 @@ async def task_list(client: GrocyClient, show_done: bool = False) -> str:
     if not tasks:
         return "No tasks found." if not show_done else "No tasks found (including completed)."
 
+    categories = {}
+    if any(task.get("category_id") for task in tasks):
+        rows = await client.get_objects("task_categories")
+        categories = {row["id"]: row["name"] for row in rows}
+
     label = "Tasks:" if not show_done else "Tasks (including completed):"
     lines = [label]
     for task in tasks:
@@ -24,10 +37,17 @@ async def task_list(client: GrocyClient, show_done: bool = False) -> str:
         due = task.get("due_date")
         due_str = f" — due: {due}" if due else ""
         category_id = task.get("category_id")
-        cat_str = f" [cat:{category_id}]" if category_id else ""
-        assignee = (task.get("assigned_to_user") or {}).get("display_name")
+        category = categories.get(category_id, category_id)
+        cat_str = f" — category: {category}" if category_id else ""
+        # Grocy names the user only in its list of open tasks
+        user_id = task.get("assigned_to_user_id")
+        assignee = (task.get("assigned_to_user") or {}).get("display_name") or (
+            f"user {user_id}" if user_id else ""
+        )
         assign_str = f" — assigned to: {assignee}" if assignee else ""
-        lines.append(f"  [{task['id']}] {name}{done}{due_str}{cat_str}{assign_str}")
+        excerpt = description_excerpt(task.get("description"))
+        about = f" — {excerpt}" if excerpt else ""
+        lines.append(f"  [{task['id']}] {name}{done}{due_str}{cat_str}{assign_str}{about}")
 
     return "\n".join(lines)
 
@@ -38,13 +58,16 @@ async def task_create(
     due_date: str | None = None,
     assigned_to: int | None = None,
     description: str = "",
+    category: str | None = None,
 ) -> str:
     """Create a new task.
 
     Raises:
         GrocyNotFoundError: No user has the ID `assigned_to`.
         GrocyAuthError: The ID cannot be checked (see `require_users`).
+        GrocyResolveError: No task category has the name or ID `category`.
     """
+    name = require_name(name)
     require_dates(due_date=due_date or None)
     data: dict = {"name": name}
     if due_date:
@@ -54,9 +77,67 @@ async def task_create(
         data["assigned_to_user_id"] = assigned_to
     if description:
         data["description"] = description
+    if category is not None:
+        data["category_id"] = (await resolve_item(client, "task_categories", category))["id"]
 
     task_id = await client.create_object("tasks", data)
     return f"Task '{name}' created (ID {task_id})."
+
+
+# What `task_update` can empty, with Grocy's name of the field
+_CLEARABLE = {
+    "due_date": "due_date",
+    "assigned_to": "assigned_to_user_id",
+    "category": "category_id",
+    "description": "description",
+}
+
+
+async def task_update(
+    client: GrocyClient,
+    task_id: int,
+    name: str | None = None,
+    due_date: str | None = None,
+    assigned_to: int | None = None,
+    description: str | None = None,
+    category: str | None = None,
+    clear: list[str] | None = None,
+) -> str:
+    """Change the fields given of a task, and empty those named in `clear`.
+
+    Raises:
+        GrocyNotFoundError: No user has the ID `assigned_to`.
+        GrocyAuthError: The ID cannot be checked (see `require_users`).
+        GrocyResolveError: No task category has the name or ID `category`.
+    """
+    given = {
+        "due_date": due_date,
+        "assigned_to": assigned_to,
+        "category": category,
+        "description": description,
+    }
+    cleared = require_clearable(clear, _CLEARABLE, given)
+    require_dates(due_date=due_date)
+    data: dict = {_CLEARABLE[field]: None for field in cleared}
+    changes: dict[str, object] = {}
+    if name is not None:
+        data["name"] = require_name(name)
+        changes["name"] = f"'{data['name']}'"
+    if due_date is not None:
+        data["due_date"] = changes["due_date"] = due_date
+    if assigned_to is not None:
+        await require_users(client, [assigned_to])
+        data["assigned_to_user_id"] = assigned_to
+        changes["assigned_to"] = f"user {assigned_to}"
+    if category is not None:
+        found = await resolve_item(client, "task_categories", category)
+        data["category_id"] = found["id"]
+        changes["category"] = f"'{found['name']}'"
+    if description is not None:
+        data["description"] = description
+        changes["description"] = None
+    await client.update_object("tasks", task_id, data)
+    return f"Task {task_id} updated: {changes_text(changes, cleared)}."
 
 
 async def task_complete(client: GrocyClient, task_id: int, done_time: str | None = None) -> str:
