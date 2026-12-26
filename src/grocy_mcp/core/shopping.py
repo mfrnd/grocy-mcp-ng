@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import name_key, resolve_product
+from grocy_mcp.core.shopping_needs import require_shopping_list
 from grocy_mcp.core.utils import format_amount, is_truthy_value
 from grocy_mcp.exceptions import GrocyValidationError
 
@@ -134,10 +135,32 @@ async def shopping_list_remove(client: GrocyClient, item_id: int) -> str:
     return f"Shopping list item {item_id} removed."
 
 
-async def shopping_list_clear(client: GrocyClient, list_id: int = 1) -> str:
-    """Clear all items from a shopping list."""
-    await client.clear_shopping_list(list_id)
+async def shopping_list_clear(
+    client: GrocyClient, list_id: int = 1, done_only: bool = False
+) -> str:
+    """Clear all items from a shopping list, or only those ticked off."""
+    await require_shopping_list(client, list_id)  # Grocy would clear list 1 for a 0
+    await client.clear_shopping_list(list_id, done_only)
+    if done_only:
+        return f"Items ticked off removed from shopping list #{list_id}."
     return f"Shopping list #{list_id} cleared."
+
+
+async def shopping_list_delete(client: GrocyClient, list_id: int) -> str:
+    """Delete a shopping list; Grocy deletes its items with it.
+
+    List 1 is refused: Grocy uses it wherever no list is named, and its web interface does not
+    let it be deleted, but its API does.
+    """
+    if list_id == 1:
+        raise GrocyValidationError(
+            "Shopping list 1 is Grocy's default list and cannot be deleted; shopping_list_clear "
+            "removes its items."
+        )
+    name = (await client.get_object("shopping_lists", list_id)).get("name")
+    items = len(await client.get_shopping_list(list_id))
+    await client.delete_object("shopping_lists", list_id)
+    return f"Shopping list '{name}' (ID {list_id}) deleted, with {items} item(s) on it."
 
 
 async def shopping_list_add_below_min_stock(client: GrocyClient, list_id: int = 1) -> str:

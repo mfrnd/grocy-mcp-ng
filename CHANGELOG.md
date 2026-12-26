@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `shopping_list_delete` deletes a shopping list with the items on it, which took `entity_delete`
+  before, and `done_only` of `shopping_list_clear` removes only the items that are ticked off. List
+  1, Grocy's default list, cannot be deleted, as in Grocy's web interface. `shopping_list_view`
+  says how to see, create and rename the lists
+
 ### Changed
 
 - `shopping_list_view` shows which items are ticked off, with "(done)" after the name, and so does
@@ -15,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent had to know, or took `entity_update`, which reaches far more than the list and now names
   `shopping_list_update`. A `done` that is neither 1 nor 0 is refused, as Grocy would store it but
   not count it
+- The toolsets `stock`, `shopping-list` and `meal-plan` also offer `catalog_list`, which gives the
+  IDs of stores, shopping lists and meal plan sections
+
+### Fixed
+
+- `shopping_list_clear` refuses a list ID of 0, for which Grocy cleared list 1
 
 ## [0.8.1] - 2026-12-26
 

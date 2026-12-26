@@ -113,6 +113,7 @@ from grocy_mcp.core.shopping import (
     shopping_list_add,
     shopping_list_add_below_min_stock,
     shopping_list_clear,
+    shopping_list_delete,
     shopping_list_remove,
     shopping_list_set_amount,
     shopping_list_set_note,
@@ -990,6 +991,10 @@ def create_mcp_server(
         ticked off has "(done)" after its name.
         Item IDs are needed for update and remove operations.
 
+        The lists themselves are records of the catalog entity shopping_lists: catalog_list
+        shows them with their IDs, catalog_create and catalog_update create and rename one;
+        shopping_list_delete deletes one.
+
         Args:
             list_id: Shopping list ID (default 1, which is the primary list).
         """
@@ -1053,14 +1058,30 @@ def create_mcp_server(
             return await shopping_list_remove(client, item_id)
 
     @tool(IDEMPOTENT)
-    async def shopping_list_clear_tool(list_id: int = 1) -> str:
-        """Remove ALL items from a shopping list. This cannot be undone.
+    async def shopping_list_clear_tool(list_id: int = 1, done_only: bool = False) -> str:
+        """Remove ALL items from a shopping list, or only those ticked off. This cannot be undone.
 
         Args:
             list_id: Shopping list ID to clear (default 1).
+            done_only: Remove only the items ticked off (default false).
         """
         async with _get_client() as client:
-            return await shopping_list_clear(client, list_id)
+            return await shopping_list_clear(client, list_id, done_only)
+
+    @tool(IDEMPOTENT)
+    async def shopping_list_delete_tool(list_id: int) -> str:
+        """Delete a shopping list with ALL items on it. This cannot be undone.
+
+        To keep the list and only empty it, use shopping_list_clear; to take one item off,
+        shopping_list_remove. List 1, Grocy's default list, cannot be deleted. When Grocy's stock
+        settings add products below their minimum to this list, choose another list there first,
+        or recipe_consume is refused afterwards.
+
+        Args:
+            list_id: Shopping list ID to delete, as catalog_list with shopping_lists shows it.
+        """
+        async with _get_client() as client:
+            return await shopping_list_delete(client, list_id)
 
     @tool(ADDITIVE)
     async def shopping_list_add_below_min_stock_tool(list_id: int = 1) -> str:
@@ -1824,7 +1845,7 @@ def create_mcp_server(
 
     # ---------------------------------------------------------------- Catalog
 
-    @tool(READ_ONLY)
+    @tool(READ_ONLY, "stock", "shopping-list", "meal-plan")
     async def catalog_list_tool(entity: str, query: str | None = None) -> list[dict]:
         """List the records of a catalog entity: the shopping lists, stores, units and the like.
 
@@ -2366,6 +2387,9 @@ def create_mcp_server(
     @tool(IDEMPOTENT)
     async def entity_delete_tool(entity: str, obj_id: int) -> str:
         """Delete a Grocy entity object by its ID. This cannot be undone.
+
+        Prefer the command of the entity's own group where there is one, such as task_delete,
+        shopping_list_remove or shopping_list_delete.
 
         Args:
             entity: Entity type name (e.g. 'products', 'locations').

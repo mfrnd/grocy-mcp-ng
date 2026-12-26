@@ -8,6 +8,7 @@ from grocy_mcp.core.shopping import (
     shopping_list_add,
     shopping_list_add_below_min_stock,
     shopping_list_clear,
+    shopping_list_delete,
     shopping_list_remove,
     shopping_list_set_amount,
     shopping_list_update,
@@ -127,9 +128,22 @@ async def test_shopping_list_add_default_params(mock_client):
 
 
 async def test_shopping_list_clear_with_list_id(mock_client):
-    result = await shopping_list_clear(mock_client, list_id=3)
-    mock_client.clear_shopping_list.assert_called_once_with(3)
-    assert "#3" in result
+    result = await shopping_list_clear(mock_client, list_id=2)
+    mock_client.clear_shopping_list.assert_called_once_with(2, False)
+    assert "#2" in result
+
+
+async def test_shopping_list_clear_refuses_a_list_that_grocy_would_take_for_the_first(mock_client):
+    with pytest.raises(GrocyValidationError, match="no shopping list with ID 0"):
+        await shopping_list_clear(mock_client, list_id=0)
+    mock_client.clear_shopping_list.assert_not_called()
+
+
+async def test_shopping_list_delete_refuses_the_default_list(mock_client):
+    with pytest.raises(GrocyValidationError, match="default list"):
+        await shopping_list_delete(mock_client, 1)
+
+    mock_client.delete_object.assert_not_called()
 
 
 async def test_shopping_list_add_below_min_stock_with_list_id(mock_client):

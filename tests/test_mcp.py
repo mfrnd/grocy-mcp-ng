@@ -540,6 +540,8 @@ async def test_a_toolset_also_offers_the_tools_of_other_groups_that_work_on_it()
     assert {"recipe_add_to_shopping_list", "meal_plan_add_to_shopping_list"} <= shopping
     assert "workflow_shopping_reconcile_apply" in shopping and "recipe_consume" not in shopping
     assert {"product_create", "location_list", "workflow_stock_intake_apply"} <= stock
+    # their texts send an agent there for the IDs of shopping lists, stores and sections
+    assert "catalog_list" in stock & shopping & await _offered("meal-plan")
     assert "recipe_list" not in stock and "print_product_label" not in stock
 
 

@@ -403,6 +403,27 @@ async def test_below_min_stock_raises_what_the_list_holds_and_adds_it_once(grocy
         assert sorted(listed) == [("Pasta", 3), ("Rice", 3)]
 
 
+async def test_shopping_list_clear_and_delete_take_only_the_items_meant(grocy):
+    async def listed() -> dict[int, list[str]]:
+        notes = defaultdict(list)
+        for row in await grocy.get_objects("shopping_list"):
+            notes[row["shopping_list_id"]].append(row["note"])
+        return notes
+
+    before = await listed()
+    camping = await grocy.create_object("shopping_lists", {"name": "Camping"})
+    for note, done in (("Stamps", 1), ("Tape", 0), ("Candles", None)):
+        item = await grocy.add_shopping_list_item(None, 1, camping, note)
+        await shopping.shopping_list_update(grocy, item, {"done": done})
+
+    await shopping.shopping_list_clear(grocy, camping, done_only=True)
+    assert await listed() == before | {camping: ["Tape", "Candles"]}
+
+    await shopping.shopping_list_delete(grocy, camping)
+    assert await listed() == before
+    assert "Camping" not in await _by_name(grocy, "shopping_lists")
+
+
 async def test_chore_undo_takes_back_the_execution_but_not_the_product_consumed(grocy):
     chore = (await _by_name(grocy, "chores"))["Take out recycling"]
     eggs = (await _by_name(grocy, "products"))["Eggs"]["id"]

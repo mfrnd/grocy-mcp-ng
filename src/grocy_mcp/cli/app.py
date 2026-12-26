@@ -127,6 +127,7 @@ from grocy_mcp.core.shopping import (
     shopping_list_add,
     shopping_list_add_below_min_stock,
     shopping_list_clear,
+    shopping_list_delete,
     shopping_list_remove,
     shopping_list_set_amount,
     shopping_list_set_note,
@@ -189,7 +190,9 @@ app = typer.Typer(help="Grocy CLI — manage stock, shopping lists, recipes and 
 stock_app = typer.Typer(
     help="Stock: what is stored where; add, consume, move, open and correct it."
 )
-shopping_list_app = typer.Typer(help="Shopping lists: view items, add, change and remove them.")
+shopping_list_app = typer.Typer(
+    help="Shopping lists: view items, add, change and remove them, or delete a list."
+)
 recipe_app = typer.Typer(
     help="Recipes: view, check against stock, cook, put on a list, create and edit."
 )
@@ -1217,6 +1220,10 @@ def cmd_shopping_list_view(
     Returns each item with its ID, product name, quantity, and optional note. An item
     ticked off has "(done)" after its name.
     Item IDs are needed for update and remove operations.
+
+    The lists themselves are records of the catalog entity shopping_lists: catalog_list
+    shows them with their IDs, catalog_create and catalog_update create and rename one;
+    shopping_list_delete deletes one.
     """
     if _output_json:
 
@@ -1320,12 +1327,36 @@ def cmd_shopping_list_clear(
     list_id: int = typer.Option(
         1, "--list-id", "-l", help="Shopping list ID to clear (default 1)."
     ),
+    done_only: bool = typer.Option(
+        False, "--done-only", help="Remove only the items ticked off (default false)."
+    ),
 ) -> None:
-    """Remove ALL items from a shopping list. This cannot be undone."""
+    """Remove ALL items from a shopping list, or only those ticked off. This cannot be undone."""
 
     async def _inner():
         async with _client() as client:
-            return await shopping_list_clear(client, list_id)
+            return await shopping_list_clear(client, list_id, done_only)
+
+    _exec(_inner())
+
+
+@shopping_list_app.command("delete")
+def cmd_shopping_list_delete(
+    list_id: int = typer.Argument(
+        ..., help="Shopping list ID to delete, as catalog_list with shopping_lists shows it."
+    ),
+) -> None:
+    """Delete a shopping list with ALL items on it. This cannot be undone.
+
+    To keep the list and only empty it, use shopping_list_clear; to take one item off,
+    shopping_list_remove. List 1, Grocy's default list, cannot be deleted. When Grocy's stock
+    settings add products below their minimum to this list, choose another list there first,
+    or recipe_consume is refused afterwards.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await shopping_list_delete(client, list_id)
 
     _exec(_inner())
 
@@ -3596,7 +3627,11 @@ def cmd_entity_delete(
         ..., help="The object ID to delete (use entity_list to find IDs)."
     ),
 ) -> None:
-    """Delete a Grocy entity object by its ID. This cannot be undone."""
+    """Delete a Grocy entity object by its ID. This cannot be undone.
+
+    Prefer the command of the entity's own group where there is one, such as task_delete,
+    shopping_list_remove or shopping_list_delete.
+    """
 
     async def _inner():
         async with _client() as client:

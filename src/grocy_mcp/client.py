@@ -549,8 +549,12 @@ class GrocyClient:
     async def remove_shopping_list_item(self, item_id: int) -> None:
         await self.delete_object("shopping_list", item_id)
 
-    async def clear_shopping_list(self, list_id: int = 1) -> None:
-        await self._request("POST", "/stock/shoppinglist/clear", json={"list_id": list_id})
+    async def clear_shopping_list(self, list_id: int = 1, done_only: bool = False) -> None:
+        await self._request(
+            "POST",
+            "/stock/shoppinglist/clear",
+            json={"list_id": list_id, "done_only": done_only},
+        )
 
     async def add_missing_products_to_shopping_list(self, list_id: int = 1) -> None:
         await self._request(
