@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.core.meal_plan import with_meal_names
+from grocy_mcp.core.meal_plan import meal_state, with_meal_names
 from grocy_mcp.core.utils import format_next_time, parse_datetime, require_dates
 
 
@@ -94,7 +94,7 @@ async def calendar_summary(
                 or entry.get("note")
                 or "entry"
             )
-            lines.append(f"  [{entry.get('id')}] {entry.get('day')} — {label}")
+            lines.append(f"  [{entry.get('id')}] {entry.get('day')} — {label}{meal_state(entry)}")
 
     return "\n".join(lines)
 

@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before, and `done_only` of `shopping_list_clear` removes only the items that are ticked off. List
   1, Grocy's default list, cannot be deleted, as in Grocy's web interface. `shopping_list_view`
   says how to see, create and rename the lists
+- `meal_plan_update` ticks off a planned meal or changes its servings, day, note or section, which
+  took `entity_update` before, and `meal_plan_add` takes a `section_id`. A cooked meal that is not
+  ticked off keeps counting for the shopping list
 
 ### Changed
 
@@ -24,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not count it
 - The toolsets `stock`, `shopping-list` and `meal-plan` also offer `catalog_list`, which gives the
   IDs of stores, shopping lists and meal plan sections
+- `meal_plan_list`, `grocy meal-plan summary` and `grocy calendar summary` show for how many
+  servings a recipe is planned and mark the meals that are done
 
 ### Fixed
 

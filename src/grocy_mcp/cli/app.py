@@ -77,6 +77,7 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_remove,
     meal_plan_summary,
     meal_plan_summary_data,
+    meal_plan_update,
     workflow_meal_plan_shopping_preview_data,
     workflow_meal_plan_shopping_preview_text,
 )
@@ -200,7 +201,9 @@ product_app = typer.Typer(help="Products: list, details, create, copy and merge.
 chore_app = typer.Typer(help="Chores: list, mark done, undo and create.")
 location_app = typer.Typer(help="Storage locations: list and create.")
 task_app = typer.Typer(help="Tasks: list, create, complete, undo and delete.")
-meal_plan_app = typer.Typer(help="The meal plan: list, add and remove meals, and shop for them.")
+meal_plan_app = typer.Typer(
+    help="The meal plan: list, add, change and remove meals, and shop for them."
+)
 catalog_app = typer.Typer(
     help="Catalog entities: shopping lists, stores, units, product groups and the like."
 )
@@ -2502,7 +2505,8 @@ def cmd_task_delete(
 def cmd_meal_plan_list() -> None:
     """List all meal plan entries sorted by date.
 
-    Shows scheduled meals with their dates, recipe or product names, and notes.
+    Shows scheduled meals with their dates, recipe or product names, servings and notes. A
+    meal that is ticked off is marked "(done)".
     """
     if _output_json:
 
@@ -2539,6 +2543,14 @@ def cmd_meal_plan_add(
         "--servings",
         help=("Servings to plan the recipe at; the recipe's base servings when omitted."),
     ),
+    section_id: int | None = typer.Option(
+        None,
+        "--section-id",
+        help=(
+            "Optional meal-plan section, such as breakfast, by the ID that catalog_list with "
+            "meal_plan_sections shows."
+        ),
+    ),
 ) -> None:
     """Add an entry to the meal plan.
 
@@ -2548,7 +2560,61 @@ def cmd_meal_plan_add(
 
     async def _inner():
         async with _client() as client:
-            return await meal_plan_add(client, day, recipe, note, type, servings)
+            return await meal_plan_add(
+                client, day, recipe, note, type, servings=servings, section_id=section_id
+            )
+
+    _exec(_inner())
+
+
+@meal_plan_app.command("update")
+def cmd_meal_plan_update(
+    entry_id: int = typer.Argument(
+        ..., help="The meal plan entry ID (from meal_plan_list output)."
+    ),
+    done: bool | None = typer.Option(
+        None, "--done/--no-done", help="Mark the meal as done or not done."
+    ),
+    servings: float | None = typer.Option(
+        None,
+        "--servings",
+        help=(
+            "New servings of a planned recipe (greater than 0); a note or a planned product has"
+            " none."
+        ),
+    ),
+    day: str | None = typer.Option(None, "--day", help="New date, YYYY-MM-DD."),
+    note: str | None = typer.Option(
+        None, "--note", "-n", help="New note; an empty text removes it."
+    ),
+    section_id: int | None = typer.Option(
+        None,
+        "--section-id",
+        help=(
+            "New meal-plan section, by the ID that catalog_list with meal_plan_sections shows; "
+            "-1 for none."
+        ),
+    ),
+) -> None:
+    """Tick off a planned meal, or change its servings, day, note or section.
+
+    Only the fields given change. meal_plan_add_to_shopping_list and
+    workflow_meal_plan_shopping_preview count every meal from today on that is not done, so
+    tick one off when it was cooked or eaten. That takes nothing from stock: recipe_consume
+    does, for the servings set in the recipe, not those planned here.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await meal_plan_update(
+                client,
+                entry_id,
+                done=done,
+                servings=servings,
+                day=day,
+                note=note,
+                section_id=section_id,
+            )
 
     _exec(_inner())
 
@@ -2617,7 +2683,10 @@ def cmd_meal_plan_summary(
         None, "--section-id", help="Optional meal-plan section filter."
     ),
 ) -> None:
-    """Summarise the meal plan over a date range, with recipe, product and section names."""
+    """Summarise the meal plan over a date range, with recipe, product and section names.
+
+    Each entry also says whether it is done and for how many servings a recipe is planned.
+    """
     if _output_json:
 
         async def _inner_json():

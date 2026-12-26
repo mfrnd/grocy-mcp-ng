@@ -75,6 +75,7 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_list,
     meal_plan_remove,
     meal_plan_summary_data,
+    meal_plan_update,
     workflow_meal_plan_shopping_preview_data,
 )
 from grocy_mcp.core.product_merge import product_merge, product_merge_preview
@@ -1760,7 +1761,8 @@ def create_mcp_server(
     async def meal_plan_list_tool() -> str:
         """List all meal plan entries sorted by date.
 
-        Shows scheduled meals with their dates, recipe or product names, and notes.
+        Shows scheduled meals with their dates, recipe or product names, servings and notes. A
+        meal that is ticked off is marked "(done)".
         """
         async with _get_client() as client:
             return await meal_plan_list(client)
@@ -1772,6 +1774,7 @@ def create_mcp_server(
         note: str = "",
         type: str = "",
         servings: float | None = None,
+        section_id: int | None = None,
     ) -> str:
         """Add an entry to the meal plan.
 
@@ -1786,9 +1789,50 @@ def create_mcp_server(
                 omitted.
             servings: Servings to plan the recipe at; the recipe's base servings when
                 omitted.
+            section_id: Optional meal-plan section, such as breakfast, by the ID that
+                catalog_list with meal_plan_sections shows.
         """
         async with _get_client() as client:
-            return await meal_plan_add(client, day, recipe, note, type, servings)
+            return await meal_plan_add(
+                client, day, recipe, note, type, servings=servings, section_id=section_id
+            )
+
+    @tool(IDEMPOTENT)
+    async def meal_plan_update_tool(
+        entry_id: int,
+        done: bool | None = None,
+        servings: float | None = None,
+        day: str | None = None,
+        note: str | None = None,
+        section_id: int | None = None,
+    ) -> str:
+        """Tick off a planned meal, or change its servings, day, note or section.
+
+        Only the fields given change. meal_plan_add_to_shopping_list and
+        workflow_meal_plan_shopping_preview count every meal from today on that is not done, so
+        tick one off when it was cooked or eaten. That takes nothing from stock: recipe_consume
+        does, for the servings set in the recipe, not those planned here.
+
+        Args:
+            entry_id: The meal plan entry ID (from meal_plan_list output).
+            done: Mark the meal as done (true) or not done (false).
+            servings: New servings of a planned recipe (greater than 0); a note or a planned
+                product has none.
+            day: New date, YYYY-MM-DD.
+            note: New note; an empty text removes it.
+            section_id: New meal-plan section, by the ID that catalog_list with
+                meal_plan_sections shows; -1 for none.
+        """
+        async with _get_client() as client:
+            return await meal_plan_update(
+                client,
+                entry_id,
+                done=done,
+                servings=servings,
+                day=day,
+                note=note,
+                section_id=section_id,
+            )
 
     @tool(IDEMPOTENT)
     async def meal_plan_remove_tool(entry_id: int) -> str:
@@ -1834,6 +1878,8 @@ def create_mcp_server(
         section_id: int | None = None,
     ) -> dict:
         """Summarise the meal plan over a date range, with recipe, product and section names.
+
+        Each entry also says whether it is done and for how many servings a recipe is planned.
 
         Args:
             start_date: Optional start date filter in YYYY-MM-DD format.
