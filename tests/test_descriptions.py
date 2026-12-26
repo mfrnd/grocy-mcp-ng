@@ -1,7 +1,14 @@
 """Tests for descriptions in plain text, Markdown and HTML."""
 
-import pytest
+import asyncio
+import time
+from unittest.mock import AsyncMock
 
+import pytest
+from markdown_it import MarkdownIt
+from markdownify import MarkdownConverter
+
+from grocy_mcp.core import equipment, products, recipes
 from grocy_mcp.core.descriptions import (
     description_excerpt,
     description_from_grocy,
@@ -150,3 +157,67 @@ def test_whole_descriptions_are_indented_blocks_that_end_at_the_next_label():
         "  [3] Rice — Cook",
         "  [2] Tea",
     ]
+
+
+@pytest.mark.parametrize(
+    "html",
+    ["<div>" * 5000 + "Boil" + "</div>" * 5000, '<ol start="\u00b2"><li>Boil</li></ol>'],
+)
+def test_html_that_markdownify_fails_on_is_refused_and_shown_as_plain_text(html):
+    with pytest.raises(GrocyValidationError, match="cannot be shown as Markdown"):
+        description_from_grocy(html, "markdown")
+    assert description_from_grocy(html, "plain").endswith("Boil")
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda c: recipes.recipe_list(c, "full", "markdown"),
+        lambda c: recipes.recipe_list_data(c, "full", "markdown"),
+        lambda c: recipes.recipe_details(c, "1", "markdown"),
+        lambda c: recipes.recipe_create(c, "Soup", "*Boil*", description_format="markdown"),
+        lambda c: recipes.recipe_create_by_name(c, "Soup", "*Boil*", [], "markdown"),
+        lambda c: recipes.recipe_update(c, "1", None, "*Boil*", "markdown"),
+        lambda c: equipment.equipment_list(c, "full", "markdown"),
+        lambda c: equipment.equipment_list_data(c, "full", "markdown"),
+        lambda c: equipment.equipment_details(c, "1", "markdown"),
+        lambda c: equipment.equipment_details_data(c, "1", "markdown"),
+        lambda c: equipment.equipment_create(c, "Pot", "*Boil*", "markdown"),
+        lambda c: equipment.equipment_update(c, "1", None, "*Boil*", "markdown"),
+        lambda c: products.product_details(c, "1", "markdown"),
+        lambda c: products.product_details_data(c, "1", "markdown"),
+    ],
+)
+async def test_the_server_answers_others_while_a_description_is_converted(call, monkeypatch):
+    running = 0
+    seen: list[tuple[bool, int]] = []
+
+    def watched(convert):
+        def run(*args, **kwargs):
+            nonlocal running
+            running += 1
+            time.sleep(0.01)
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                seen.append((False, running))
+            else:
+                seen.append((True, running))
+            running -= 1
+            return convert(*args, **kwargs)
+
+        return run
+
+    monkeypatch.setattr(MarkdownConverter, "convert", watched(MarkdownConverter.convert))
+    monkeypatch.setattr(MarkdownIt, "render", watched(MarkdownIt.render))
+    record = {"id": 1, "name": "Soup", "active": 0, "description": "<p><b>Boil</b></p>"}
+    client = AsyncMock()
+    client.get_recipes.return_value = client.get_objects.return_value = [record]
+    client.get_named_objects.return_value = [record]
+    client.get_recipe.return_value = client.get_object.return_value = record
+    client.create_object.return_value = 1
+
+    await asyncio.gather(call(client), call(client), call(client))
+
+    # never on the event loop, and never two at once: the libraries are not safe for that
+    assert set(seen) == {(False, 1)}

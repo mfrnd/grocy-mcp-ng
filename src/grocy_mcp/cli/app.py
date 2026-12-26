@@ -46,6 +46,7 @@ from grocy_mcp.core.descriptions import (
     LIST_DESCRIPTION_LENGTH,
     DescriptionFormat,
     DescriptionLength,
+    in_converter_thread,
     with_description,
 )
 from grocy_mcp.core.equipment import (
@@ -1462,9 +1463,8 @@ def cmd_recipe_details(
 
         async def _inner_json():
             async with _client() as client:
-                return with_description(
-                    await _recipe_details_json(client, recipe), description_format
-                )
+                details = await _recipe_details_json(client, recipe)
+                return await in_converter_thread(with_description, details, description_format)
 
         _exec_json(_inner_json())
         return

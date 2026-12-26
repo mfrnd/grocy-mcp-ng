@@ -11,6 +11,7 @@ from grocy_mcp.core.descriptions import (
     DescriptionLength,
     description_from_grocy,
     description_to_grocy,
+    in_converter_thread,
     list_description,
     list_lines,
     with_description,
@@ -75,14 +76,18 @@ async def recipe_list(
     recipes = await client.get_recipes()
     if not recipes:
         return "No recipes found."
-    items = (
-        (
-            f"[{r['id']}] {r.get('name', '?')}",
-            list_description(r.get("description"), description_length, description_format),
-        )
-        for r in recipes
-    )
-    return "\n".join(["Recipes:", *list_lines(items, description_length == "full")])
+
+    def items() -> list[tuple[str, str]]:
+        return [
+            (
+                f"[{r['id']}] {r.get('name', '?')}",
+                list_description(r.get("description"), description_length, description_format),
+            )
+            for r in recipes
+        ]
+
+    lines = list_lines(await in_converter_thread(items), description_length == "full")
+    return "\n".join(["Recipes:", *lines])
 
 
 async def recipe_list_data(
@@ -95,7 +100,9 @@ async def recipe_list_data(
     Without a length or a format, the descriptions are Grocy's HTML.
     """
     recipes = await client.get_recipes()
-    return [with_description(r, description_format, description_length) for r in recipes]
+    return await in_converter_thread(
+        lambda: [with_description(r, description_format, description_length) for r in recipes]
+    )
 
 
 async def recipe_details(
@@ -108,7 +115,9 @@ async def recipe_details(
     """
     recipe_id = await resolve_recipe(client, recipe)
     r = await client.get_recipe(recipe_id)
-    description = description_from_grocy(r.get("description"), description_format)
+    description = await in_converter_thread(
+        description_from_grocy, r.get("description"), description_format
+    )
 
     recipe_positions = await client.get_objects("recipes_pos", f"recipe_id={recipe_id}")
     products = {p["id"]: p for p in await client.get_objects("products")}
@@ -541,7 +550,9 @@ async def recipe_create(
     """
     recipe_data: dict = {"name": name}
     if description:
-        recipe_data["description"] = description_to_grocy(description, description_format)
+        recipe_data["description"] = await in_converter_thread(
+            description_to_grocy, description, description_format
+        )
 
     recipe_id = await client.create_object("recipes", recipe_data)
 
@@ -632,7 +643,9 @@ async def recipe_create_by_name(
 
     recipe_data: dict = {"name": name}
     if description:
-        recipe_data["description"] = description_to_grocy(description, description_format)
+        recipe_data["description"] = await in_converter_thread(
+            description_to_grocy, description, description_format
+        )
 
     recipe_id = await client.create_object("recipes", recipe_data)
 
@@ -772,7 +785,9 @@ async def recipe_update(
     if name is not None:
         data["name"] = name
     if description is not None:
-        data["description"] = description_to_grocy(description, description_format)
+        data["description"] = await in_converter_thread(
+            description_to_grocy, description, description_format
+        )
     await client.update_object("recipes", recipe_id, data)
     return f"Recipe '{recipe}' updated."
 

@@ -9,6 +9,7 @@ from grocy_mcp.core.descriptions import (
     DescriptionLength,
     description_from_grocy,
     description_to_grocy,
+    in_converter_thread,
     list_description,
     list_lines,
     with_description,
@@ -31,14 +32,19 @@ async def equipment_list(
     if not items:
         return "No equipment found."
 
-    rows = (
-        (
-            f"[{item.get('id', '?')}] {item.get('name', '?')}",
-            list_description(item.get("description"), description_length, description_format),
-        )
-        for item in items
-    )
-    lines = [f"Equipment ({len(items)} item(s)):", *list_lines(rows, description_length == "full")]
+    def rows() -> list[tuple[str, str]]:
+        return [
+            (
+                f"[{item.get('id', '?')}] {item.get('name', '?')}",
+                list_description(item.get("description"), description_length, description_format),
+            )
+            for item in items
+        ]
+
+    lines = [
+        f"Equipment ({len(items)} item(s)):",
+        *list_lines(await in_converter_thread(rows), description_length == "full"),
+    ]
     return "\n".join(lines)
 
 
@@ -52,7 +58,9 @@ async def equipment_list_data(
     Without a length or a format, the descriptions are Grocy's HTML.
     """
     items = await client.get_objects("equipment")
-    return [with_description(item, description_format, description_length) for item in items]
+    return await in_converter_thread(
+        lambda: [with_description(item, description_format, description_length) for item in items]
+    )
 
 
 async def equipment_details(
@@ -60,7 +68,9 @@ async def equipment_details(
 ) -> str:
     """Return detailed equipment information, the description in `description_format`."""
     item = await equipment_details_data(client, equipment)
-    description = description_from_grocy(item.get("description"), description_format)
+    description = await in_converter_thread(
+        description_from_grocy, item.get("description"), description_format
+    )
     lines = [
         f"Equipment details for '{item.get('name', equipment)}':",
         format_details({**item, "description": description.replace("\n", "\n    ")}),
@@ -73,7 +83,8 @@ async def equipment_details_data(
 ) -> dict:
     """Return an equipment item as Grocy stores it, the description in `description_format`."""
     equipment_id = await resolve_entity(client, "equipment", equipment)
-    return with_description(await client.get_object("equipment", equipment_id), description_format)
+    item = await client.get_object("equipment", equipment_id)
+    return await in_converter_thread(with_description, item, description_format)
 
 
 async def equipment_create(
@@ -85,7 +96,9 @@ async def equipment_create(
     """Create an equipment item, the description given in `description_format`."""
     data: dict[str, object] = {"name": name}
     if description:
-        data["description"] = description_to_grocy(description, description_format)
+        data["description"] = await in_converter_thread(
+            description_to_grocy, description, description_format
+        )
     equipment_id = await client.create_object("equipment", data)
     return f"Equipment '{name}' created (ID {equipment_id})."
 
@@ -103,6 +116,8 @@ async def equipment_update(
     if name is not None:
         data["name"] = name
     if description is not None:
-        data["description"] = description_to_grocy(description, description_format)
+        data["description"] = await in_converter_thread(
+            description_to_grocy, description, description_format
+        )
     await client.update_object("equipment", equipment_id, data)
     return f"Equipment '{equipment}' updated."

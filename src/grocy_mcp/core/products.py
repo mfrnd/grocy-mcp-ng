@@ -13,7 +13,12 @@ from typing import Any
 from urllib.parse import unquote_plus
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.core.descriptions import DescriptionFormat, description_from_grocy, with_description
+from grocy_mcp.core.descriptions import (
+    DescriptionFormat,
+    description_from_grocy,
+    in_converter_thread,
+    with_description,
+)
 from grocy_mcp.core.locks import keyed_lock, new_registry
 from grocy_mcp.core.resolve import name_key, resolve_item, resolve_product
 from grocy_mcp.core.utils import (
@@ -629,7 +634,7 @@ async def product_details_data(
         if is_truthy_value(info.get("has_childs")):
             kids = await child_stock(client, info, children)
         data["stock"] = _stock_data(info, kids)
-    return with_description(data, description_format)
+    return await in_converter_thread(with_description, data, description_format)
 
 
 def _ref(ref: dict | None, empty: str = "none") -> str:
@@ -842,7 +847,9 @@ async def product_details(
         for child in data["child_products"]:
             state = "" if child["active"] else " (inactive)"
             lines.append(f"    {_ref(child)}{state}")
-    description = description_from_grocy(data["description"], description_format)
+    description = await in_converter_thread(
+        description_from_grocy, data["description"], description_format
+    )
     if description:
         lines += ["  Description:", description]
     return "\n".join(lines)
