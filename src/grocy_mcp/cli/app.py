@@ -106,13 +106,16 @@ from grocy_mcp.core.recipes import (
     recipe_copy,
     recipe_create,
     recipe_create_by_name,
+    recipe_delete,
     recipe_details,
     recipe_fulfillment,
     recipe_fulfillment_data,
     recipe_list,
     recipe_list_data,
     recipe_remove_ingredient,
+    recipe_set_included,
     recipe_update,
+    recipe_update_ingredient,
 )
 from grocy_mcp.core.reference_data import (
     catalog_create,
@@ -1518,10 +1521,11 @@ def cmd_recipe_details(
 ) -> None:
     """Show full details for a recipe: servings, ingredients and description.
 
-    The amounts are for the base servings; the desired servings are those that
-    recipe_consume takes, and recipe_update sets both. Each ingredient has its amount, unit,
-    note and position ID, which recipe_remove_ingredient takes. The description comes last,
-    unindented, as recipe_update takes it back.
+    The amounts are for the base servings; the desired servings are those that recipe_consume
+    takes, and recipe_update sets both. Each ingredient has its amount, unit, note, group,
+    stock settings and position ID, which recipe_update_ingredient and recipe_remove_ingredient
+    take. Included recipes, whose ingredients count too, and the product the recipe makes are
+    named. The description comes last, unindented, as recipe_update takes it back.
     """
     if _output_json:
 
@@ -1857,8 +1861,39 @@ def cmd_recipe_update(
             " amounts and the desired servings stay as they are."
         ),
     ),
+    product: str | None = typer.Option(
+        None,
+        "--product",
+        help=(
+            "Name or ID of the product the recipe makes: recipe_consume then adds 1 of its "
+            "stock unit to stock for each serving."
+        ),
+    ),
+    picture_file_name: str | None = typer.Option(
+        None,
+        "--picture-file-name",
+        help="Name of a picture that file_upload stored in the group recipepictures.",
+    ),
+    not_check_shoppinglist: bool | None = typer.Option(
+        None,
+        "--not-check-shoppinglist/--no-not-check-shoppinglist",
+        help=(
+            "Whether recipe_add_to_shopping_list ignores what is on a list already and adds "
+            "all that is missing in stock. --no-not-check-shoppinglist counts it again."
+        ),
+    ),
+    clear: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--clear",
+            help=(
+                'Name of what to empty, repeatable: "description", "product" or '
+                '"picture_file_name".'
+            ),
+        ),
+    ] = None,
 ) -> None:
-    """Update a recipe's name, description or servings.
+    """Update a recipe; only the fields given change.
 
     The amounts of the ingredients are for the base servings; Grocy scales them to the
     desired servings, which recipe_consume, recipe_fulfillment and
@@ -1876,7 +1911,54 @@ def cmd_recipe_update(
                 description_format,
                 desired_servings=desired_servings,
                 base_servings=base_servings,
+                product=product,
+                picture_file_name=picture_file_name,
+                not_check_shoppinglist=not_check_shoppinglist,
+                clear=clear,
             )
+
+    _exec(_inner())
+
+
+@recipe_app.command("delete")
+def cmd_recipe_delete(
+    recipe: str = typer.Argument(..., help="Recipe name or numeric recipe ID."),
+) -> None:
+    """Delete a recipe with its ingredients. The meals planned with it, past ones too, go with it,
+    and the reply lists their days. A recipe that another one includes is refused. This cannot
+    be undone, so confirm with the user before using it. --best-match does not apply.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await recipe_delete(client, recipe)
+
+    _exec(_inner())
+
+
+@recipe_app.command("set-included")
+def cmd_recipe_set_included(
+    recipe: str = typer.Argument(..., help="Name or ID of the recipe that includes the other one."),
+    included_recipe: str = typer.Argument(..., help="Name or ID of the recipe to include."),
+    servings: float = typer.Option(
+        1.0,
+        "--servings",
+        help=(
+            "Servings of the included recipe that the base servings of the other one need "
+            "(default 1); 0 takes it out again. When the other recipe is itself included in a "
+            "third, Grocy multiplies this by the servings the third one asks for, without "
+            "dividing by the base servings."
+        ),
+    ),
+) -> None:
+    """Include one recipe in another, such as a dough in a pizza, or change or end that. The
+    ingredients of the included recipe then count for the other one too: for its stock check,
+    its shopping list and when it is consumed.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await recipe_set_included(client, recipe, included_recipe, servings=servings)
 
     _exec(_inner())
 
@@ -1896,12 +1978,132 @@ def cmd_recipe_add_ingredient(
             "(default 1)."
         ),
     ),
+    note: str | None = typer.Option(
+        None, "--note", help='Optional note, such as "finely chopped".'
+    ),
+    ingredient_group: str | None = typer.Option(
+        None, "--ingredient-group", help='Heading the ingredient is listed under, such as "Dough".'
+    ),
+    variable_amount: str | None = typer.Option(
+        None,
+        "--variable-amount",
+        help=(
+            'Text shown in place of the amount, such as "to taste"; stock is still counted '
+            "with the amount."
+        ),
+    ),
+    only_check_single_unit_in_stock: bool = typer.Option(
+        False,
+        "--only-check-single-unit-in-stock",
+        help=(
+            "Only check that some of the product is in stock, whatever the amount; consuming "
+            "the recipe then takes nothing of it."
+        ),
+    ),
+    not_check_stock_fulfillment: bool = typer.Option(
+        False,
+        "--not-check-stock-fulfillment",
+        help="Do not check the stock for this ingredient; consuming the recipe still takes it.",
+    ),
 ) -> None:
     """Add an ingredient to an existing recipe using the product name."""
 
     async def _inner():
         async with _client() as client:
-            return await recipe_add_ingredient(client, recipe, product, amount)
+            return await recipe_add_ingredient(
+                client,
+                recipe,
+                product,
+                amount,
+                note=note,
+                ingredient_group=ingredient_group,
+                variable_amount=variable_amount,
+                only_check_single_unit_in_stock=only_check_single_unit_in_stock,
+                not_check_stock_fulfillment=not_check_stock_fulfillment,
+            )
+
+    _exec(_inner())
+
+
+@recipe_app.command("update-ingredient")
+def cmd_recipe_update_ingredient(
+    position_id: int = typer.Argument(
+        ..., help="The ingredient's position ID, as recipe_details shows it."
+    ),
+    amount: float | None = typer.Option(
+        None,
+        "--amount",
+        help=(
+            "Quantity needed for the recipe's base servings, in the unit recipe_details shows "
+            "for it."
+        ),
+    ),
+    product: str | None = typer.Option(
+        None,
+        "--product",
+        help=(
+            "Name or ID of another product to use instead; the amount then counts in its stock"
+            " unit, so give a new one if that differs."
+        ),
+    ),
+    note: str | None = typer.Option(None, "--note", help='Note, such as "finely chopped".'),
+    ingredient_group: str | None = typer.Option(
+        None, "--ingredient-group", help='Heading the ingredient is listed under, such as "Dough".'
+    ),
+    variable_amount: str | None = typer.Option(
+        None,
+        "--variable-amount",
+        help=(
+            'Text shown in place of the amount, such as "to taste"; stock is still counted '
+            "with the amount."
+        ),
+    ),
+    only_check_single_unit_in_stock: bool | None = typer.Option(
+        None,
+        "--only-check-single-unit-in-stock/--no-only-check-single-unit-in-stock",
+        help=(
+            "Only check that some of the product is in stock, whatever the amount; consuming "
+            "the recipe then takes nothing of it. When this changes, the amount keeps its "
+            "number and counts in the product's stock unit, so give a new one if that differs."
+            " --no-only-check-single-unit-in-stock counts the amount again, in the product's "
+            "stock unit."
+        ),
+    ),
+    not_check_stock_fulfillment: bool | None = typer.Option(
+        None,
+        "--not-check-stock-fulfillment/--no-not-check-stock-fulfillment",
+        help=(
+            "Do not check the stock for this ingredient; consuming the recipe still takes it. "
+            "--no-not-check-stock-fulfillment checks it again."
+        ),
+    ),
+    clear: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--clear",
+            help=(
+                'Name of what to empty, repeatable: "note", "ingredient_group" or '
+                '"variable_amount".'
+            ),
+        ),
+    ] = None,
+) -> None:
+    """Change an ingredient of a recipe; only the fields given change."""
+
+    async def _inner():
+        async with _client() as client:
+            return await recipe_update_ingredient(
+                client,
+                position_id,
+                amount=amount,
+                product=product,
+                note=note,
+                ingredient_group=ingredient_group,
+                variable_amount=variable_amount,
+                only_check_single_unit_in_stock=only_check_single_unit_in_stock,
+                not_check_stock_fulfillment=not_check_stock_fulfillment,
+                clear=clear,
+            )
 
     _exec(_inner())
 

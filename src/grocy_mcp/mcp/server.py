@@ -100,11 +100,14 @@ from grocy_mcp.core.recipes import (
     recipe_copy,
     recipe_create,
     recipe_create_by_name,
+    recipe_delete,
     recipe_details,
     recipe_fulfillment,
     recipe_list_data,
     recipe_remove_ingredient,
+    recipe_set_included,
     recipe_update,
+    recipe_update_ingredient,
 )
 from grocy_mcp.core.reference_data import (
     catalog_create,
@@ -1169,9 +1172,11 @@ def create_mcp_server(
         """Show full details for a recipe: servings, ingredients and description.
 
         The amounts are for the base servings; the desired servings are those that
-        recipe_consume takes, and recipe_update sets both. Each ingredient has its amount, unit,
-        note and position ID, which recipe_remove_ingredient takes. The description comes last,
-        unindented, as recipe_update takes it back.
+        recipe_consume takes, and recipe_update sets both. Each ingredient has its amount,
+        unit, note, group, stock settings and position ID, which recipe_update_ingredient and
+        recipe_remove_ingredient take. Included recipes, whose ingredients count too, and the
+        product the recipe makes are named. The description comes last, unindented, as
+        recipe_update takes it back.
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
@@ -1372,8 +1377,12 @@ def create_mcp_server(
         description_format: DescriptionFormat = "markdown",
         desired_servings: float | None = None,
         base_servings: float | None = None,
+        product: NameOrId | None = None,
+        picture_file_name: str | None = None,
+        not_check_shoppinglist: bool | None = None,
+        clear: list[str] | None = None,
     ) -> str:
-        """Update a recipe's name, description or servings.
+        """Update a recipe; only the fields given change.
 
         The amounts of the ingredients are for the base servings; Grocy scales them to the
         desired servings, which recipe_consume, recipe_fulfillment and
@@ -1391,6 +1400,13 @@ def create_mcp_server(
             desired_servings: New number of servings to cook (greater than 0).
             base_servings: New number of servings that the ingredient amounts are for (greater
                 than 0); the amounts and the desired servings stay as they are.
+            product: Name or ID of the product the recipe makes: recipe_consume then adds 1 of
+                its stock unit to stock for each serving.
+            picture_file_name: Name of a picture that file_upload stored in the group
+                recipepictures.
+            not_check_shoppinglist: Whether recipe_add_to_shopping_list ignores what is on a
+                list already and adds all that is missing in stock.
+            clear: Names of what to empty: "description", "product" or "picture_file_name".
         """
         async with _get_client() as client:
             return await recipe_update(
@@ -1401,11 +1417,53 @@ def create_mcp_server(
                 description_format,
                 desired_servings=desired_servings,
                 base_servings=base_servings,
+                product=product,
+                picture_file_name=picture_file_name,
+                not_check_shoppinglist=not_check_shoppinglist,
+                clear=clear,
             )
+
+    @tool(IDEMPOTENT)
+    async def recipe_delete_tool(recipe: NameOrId) -> str:
+        """Delete a recipe with its ingredients. The meals planned with it, past ones too, go with
+        it, and the reply lists their days. A recipe that another one includes is refused. This
+        cannot be undone, so confirm with the user before using it.
+
+        Args:
+            recipe: Recipe name or numeric recipe ID.
+        """
+        async with _get_client() as client:
+            return await recipe_delete(client, recipe)
+
+    @tool(IDEMPOTENT)
+    async def recipe_set_included_tool(
+        recipe: NameOrId, included_recipe: NameOrId, servings: float = 1.0
+    ) -> str:
+        """Include one recipe in another, such as a dough in a pizza, or change or end that. The
+        ingredients of the included recipe then count for the other one too: for its stock
+        check, its shopping list and when it is consumed.
+
+        Args:
+            recipe: Name or ID of the recipe that includes the other one.
+            included_recipe: Name or ID of the recipe to include.
+            servings: Servings of the included recipe that the base servings of the other one
+                need (default 1); 0 takes it out again. When the other recipe is itself
+                included in a third, Grocy multiplies this by the servings the third one asks
+                for, without dividing by the base servings.
+        """
+        async with _get_client() as client:
+            return await recipe_set_included(client, recipe, included_recipe, servings=servings)
 
     @tool(ADDITIVE)
     async def recipe_add_ingredient_tool(
-        recipe: NameOrId, product: NameOrId, amount: float = 1.0
+        recipe: NameOrId,
+        product: NameOrId,
+        amount: float = 1.0,
+        note: str | None = None,
+        ingredient_group: str | None = None,
+        variable_amount: str | None = None,
+        only_check_single_unit_in_stock: bool = False,
+        not_check_stock_fulfillment: bool = False,
     ) -> str:
         """Add an ingredient to an existing recipe using the product name.
 
@@ -1414,9 +1472,73 @@ def create_mcp_server(
             product: Exact product name (e.g. "Flour") or numeric product ID.
             amount: Quantity needed for the recipe's base servings, in the product's stock unit
                 (default 1).
+            note: Optional note, such as "finely chopped".
+            ingredient_group: Heading the ingredient is listed under, such as "Dough".
+            variable_amount: Text shown in place of the amount, such as "to taste"; stock is
+                still counted with the amount.
+            only_check_single_unit_in_stock: Only check that some of the product is in stock,
+                whatever the amount; consuming the recipe then takes nothing of it.
+            not_check_stock_fulfillment: Do not check the stock for this ingredient; consuming
+                the recipe still takes it.
         """
         async with _get_client() as client:
-            return await recipe_add_ingredient(client, recipe, product, amount)
+            return await recipe_add_ingredient(
+                client,
+                recipe,
+                product,
+                amount,
+                note=note,
+                ingredient_group=ingredient_group,
+                variable_amount=variable_amount,
+                only_check_single_unit_in_stock=only_check_single_unit_in_stock,
+                not_check_stock_fulfillment=not_check_stock_fulfillment,
+            )
+
+    @tool(IDEMPOTENT)
+    async def recipe_update_ingredient_tool(
+        position_id: int,
+        amount: float | None = None,
+        product: NameOrId | None = None,
+        note: str | None = None,
+        ingredient_group: str | None = None,
+        variable_amount: str | None = None,
+        only_check_single_unit_in_stock: bool | None = None,
+        not_check_stock_fulfillment: bool | None = None,
+        clear: list[str] | None = None,
+    ) -> str:
+        """Change an ingredient of a recipe; only the fields given change.
+
+        Args:
+            position_id: The ingredient's position ID, as recipe_details shows it.
+            amount: Quantity needed for the recipe's base servings, in the unit recipe_details
+                shows for it.
+            product: Name or ID of another product to use instead; the amount then counts in
+                its stock unit, so give a new one if that differs.
+            note: Note, such as "finely chopped".
+            ingredient_group: Heading the ingredient is listed under, such as "Dough".
+            variable_amount: Text shown in place of the amount, such as "to taste"; stock is
+                still counted with the amount.
+            only_check_single_unit_in_stock: Only check that some of the product is in stock,
+                whatever the amount; consuming the recipe then takes nothing of it. When this
+                changes, the amount keeps its number and counts in the product's stock unit, so
+                give a new one if that differs.
+            not_check_stock_fulfillment: Do not check the stock for this ingredient; consuming
+                the recipe still takes it.
+            clear: Names of what to empty: "note", "ingredient_group" or "variable_amount".
+        """
+        async with _get_client() as client:
+            return await recipe_update_ingredient(
+                client,
+                position_id,
+                amount=amount,
+                product=product,
+                note=note,
+                ingredient_group=ingredient_group,
+                variable_amount=variable_amount,
+                only_check_single_unit_in_stock=only_check_single_unit_in_stock,
+                not_check_stock_fulfillment=not_check_stock_fulfillment,
+                clear=clear,
+            )
 
     @tool(IDEMPOTENT)
     async def recipe_remove_ingredient_tool(position_id: int) -> str:

@@ -34,6 +34,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a description, store, consume location and parent product. A unit that Grocy cannot convert to
   the stock unit is refused, as Grocy would take 1 for 1
 - `product_add_barcode` and `product_remove_barcode`
+- `recipe_delete` deletes a recipe that no other one includes, and says which planned meals went
+  with it
+- `recipe_set_included` includes a recipe in another one, and `recipe_update_ingredient` changes an
+  ingredient. `recipe_add_ingredient` takes the same settings: note, group, a text in place of the
+  amount, and how the stock is checked
+- `recipe_update` sets the product a recipe makes, its picture and whether shopping lists count for
+  it
 
 ### Changed
 

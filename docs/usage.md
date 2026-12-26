@@ -235,8 +235,8 @@ grocy --best-match stock consume tomatos 2
 # Using "Tomatoes" (40) for "tomatos".
 ```
 
-A merge cannot be undone, so `product merge` and `product merge-preview` take exact names or IDs
-only, also with `--best-match`.
+A merge and the deletion of a recipe cannot be undone, so `product merge`, `product merge-preview`
+and `recipe delete` take exact names or IDs only, also with `--best-match`.
 
 ```bash
 # Stock and shopping
@@ -273,6 +273,9 @@ grocy recipe details "Spaghetti Bolognese"
 grocy recipe add-to-shopping-list "Spaghetti Bolognese" --list-id 2
 grocy recipe create-by-name "Banana Bread" --ingredients '[{"product":"Flour","amount":2}]'
 grocy recipe copy "Spaghetti Bolognese" --name "Vegan Bolognese"
+grocy recipe update-ingredient 7 --amount 0.5 --note "finely chopped"
+grocy recipe set-included "Pizza" "Pizza dough" --servings 2
+grocy recipe delete "Banana Bread"
 grocy chore overdue
 grocy chore execute "Vacuum living room"
 grocy chore execute "Water plants" --tracked-time 2026-12-19

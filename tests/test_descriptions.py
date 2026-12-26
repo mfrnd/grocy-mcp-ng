@@ -215,6 +215,7 @@ async def test_the_server_answers_others_while_a_description_is_converted(call, 
     monkeypatch.setattr(MarkdownConverter, "convert", watched(MarkdownConverter.convert))
     monkeypatch.setattr(MarkdownIt, "render", watched(MarkdownIt.render))
     record = {"id": 1, "name": "Soup", "active": 0, "description": "<p><b>Boil</b></p>"}
+    record |= {"includes_recipe_id": 1}
     client = AsyncMock()
     client.get_recipes.return_value = client.get_objects.return_value = [record]
     client.get_named_objects.return_value = [record]
