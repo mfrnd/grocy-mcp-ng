@@ -986,7 +986,8 @@ def create_mcp_server(
     async def shopping_list_view_tool(list_id: int = 1) -> str:
         """View all items on a shopping list.
 
-        Returns each item with its ID, product name, quantity, and optional note.
+        Returns each item with its ID, product name, quantity, and optional note. An item
+        ticked off has "(done)" after its name.
         Item IDs are needed for update and remove operations.
 
         Args:
@@ -1025,14 +1026,15 @@ def create_mcp_server(
 
     @tool(IDEMPOTENT)
     async def shopping_list_update_tool(item_id: int, data: JsonObject) -> str:
-        """Update fields on an existing shopping list item.
+        """Update fields on an existing shopping list item, or tick it off.
 
         Use shopping_list_view first to find the item_id.
 
         Args:
             item_id: The shopping list item ID (from shopping_list_view output).
             data: JSON object with fields to update. Supported fields include
-                  "amount" (number), "note" (string), and "product_id" (integer).
+                  "amount" (number), "note" (string), "product_id" (integer), and
+                  "done" (1 ticks the item off, 0 unticks it).
                   Example: {"amount": 3, "note": "unsalted"}.
         """
         async with _get_client() as client:
@@ -2344,7 +2346,9 @@ def create_mcp_server(
 
         Only the fields given in `data` change; other fields are left as-is. Read-only views
         such as 'stock' (listed by entity_list) cannot be updated; use the stock_* tools for
-        stock. A 'userfields' key is rejected: use entity_set_userfields for userfields.
+        stock. A 'userfields' key is rejected: use entity_set_userfields for userfields. Prefer
+        the update command of the entity's own group where there is one, such as
+        shopping_list_update for an item on a shopping list.
 
         Args:
             entity: Entity type name (e.g. 'products', 'locations').

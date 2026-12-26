@@ -1214,7 +1214,8 @@ def cmd_shopping_list_view(
 ) -> None:
     """View all items on a shopping list.
 
-    Returns each item with its ID, product name, quantity, and optional note.
+    Returns each item with its ID, product name, quantity, and optional note. An item
+    ticked off has "(done)" after its name.
     Item IDs are needed for update and remove operations.
     """
     if _output_json:
@@ -1280,11 +1281,12 @@ def cmd_shopping_list_update(
         ...,
         help=(
             'JSON object with fields to update. Supported fields include "amount" (number), "note"'
-            ' (string), and "product_id" (integer). Example: \'{"amount": 3, "note": "unsalted"}\'.'
+            ' (string), "product_id" (integer), and "done" (1 ticks the item off, 0 unticks it).'
+            ' Example: \'{"amount": 3, "note": "unsalted"}\'.'
         ),
     ),
 ) -> None:
-    """Update fields on an existing shopping list item.
+    """Update fields on an existing shopping list item, or tick it off.
 
     Use shopping_list_view first to find the item_id.
     """
@@ -3574,7 +3576,9 @@ def cmd_entity_update(
 
     Only the fields given in DATA change; other fields are left as-is. Read-only views
     such as 'stock' (listed by entity_list) cannot be updated; use the stock_* tools for
-    stock. A 'userfields' key is rejected: use entity_set_userfields for userfields.
+    stock. A 'userfields' key is rejected: use entity_set_userfields for userfields. Prefer
+    the update command of the entity's own group where there is one, such as
+    shopping_list_update for an item on a shopping list.
     """
     parsed = _json_object(data, "data")
 

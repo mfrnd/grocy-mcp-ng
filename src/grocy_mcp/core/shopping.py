@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import name_key, resolve_product
-from grocy_mcp.core.utils import format_amount
+from grocy_mcp.core.utils import format_amount, is_truthy_value
 from grocy_mcp.exceptions import GrocyValidationError
 
 
@@ -12,6 +12,11 @@ async def _product_name_map(client: GrocyClient) -> dict[int, str]:
     """Return a mapping of product_id -> product name."""
     products = await client.get_objects("products")
     return {p["id"]: p.get("name", f"Product {p['id']}") for p in products}
+
+
+def _done(item: dict) -> str:
+    """What follows an item's name when it is ticked off."""
+    return " (done)" if is_truthy_value(item.get("done")) else ""
 
 
 async def shopping_list_view(client: GrocyClient, list_id: int = 1) -> str:
@@ -27,11 +32,13 @@ async def shopping_list_view(client: GrocyClient, list_id: int = 1) -> str:
         product_id = item.get("product_id")
         amount = format_amount(item.get("amount") or 0)
         note = item.get("note")
+        # beside the name, as at the end of the line it would read like a note
+        done = _done(item)
         if product_id is None:
-            line = f"  [{item['id']}] {note or '(empty note)'} — {amount} (note)"
+            line = f"  [{item['id']}] {note or '(empty note)'}{done} — {amount} (note)"
         else:
             name = name_map.get(product_id, f"Product {product_id}")
-            line = f"  [{item['id']}] {name} — {amount}"
+            line = f"  [{item['id']}] {name}{done} — {amount}"
             if note:
                 line += f" ({note})"
         lines.append(line)
@@ -69,7 +76,10 @@ async def shopping_list_add(
                 None,
             )
         if match:
-            return f"Skipped: note '{note}' is already on the list (item ID {match['id']})."
+            return (
+                f"Skipped: note '{note}'{_done(match)} is already on the list "
+                f"(item ID {match['id']})."
+            )
         item_id = await client.add_shopping_list_item(None, amount, list_id, note.strip())
         return f"Added note '{note.strip()}' to shopping list (item ID {item_id})."
 
@@ -85,7 +95,7 @@ async def shopping_list_add(
         )
         if match:
             return (
-                f"Skipped: '{product}' is already on the list "
+                f"Skipped: '{product}'{_done(match)} is already on the list "
                 f"(item ID {match['id']}, amount {format_amount(match.get('amount') or 0)})."
             )
     item_id = await client.add_shopping_list_item(product_id, amount, list_id, note)
@@ -93,7 +103,15 @@ async def shopping_list_add(
 
 
 async def shopping_list_update(client: GrocyClient, item_id: int, data: dict) -> str:
-    """Update a shopping list item by its ID."""
+    """Update a shopping list item by its ID.
+
+    Grocy stores any `done` as given, but counts only 1 as ticked off, so another value is refused.
+    """
+    if data.get("done") is not None:
+        done = {"1": 1, "true": 1, "0": 0, "false": 0}.get(str(data["done"]).strip().lower())
+        if done is None:
+            raise GrocyValidationError("done must be 1 (ticked off) or 0 (not ticked off).")
+        data = {**data, "done": done}
     await client.update_shopping_list_item(item_id, data)
     return f"Shopping list item {item_id} updated."
 

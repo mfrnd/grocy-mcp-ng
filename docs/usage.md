@@ -32,7 +32,8 @@ from a loose name first looks it up with `discover_candidates` or `stock_search`
 
 ### "Restock after a grocery run"
 
-1. `shopping_list_view` — see what was on the list
+1. `shopping_list_view` — see what was on the list; "(done)" marks what is ticked off, which
+   `shopping_list_update(item_id, {"done": 1})` does while shopping
 2. For each purchased item: `stock_add("Milk", 2)` — add to stock
 3. `shopping_list_remove(item_id)` — clear purchased items from the list
 

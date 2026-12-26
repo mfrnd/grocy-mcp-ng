@@ -13,6 +13,7 @@ from grocy_mcp.core.shopping import (
     shopping_list_update,
     shopping_list_view,
 )
+from grocy_mcp.exceptions import GrocyValidationError
 
 
 @pytest.fixture
@@ -61,6 +62,19 @@ async def test_shopping_list_update(mock_client):
     result = await shopping_list_update(mock_client, 1, {"amount": 5})
     mock_client.update_shopping_list_item.assert_called_once_with(1, {"amount": 5})
     assert result
+
+
+@pytest.mark.parametrize(("done", "stored"), [("true", 1), (True, 1), (False, 0), ("0", 0)])
+async def test_shopping_list_update_ticks_off_as_grocy_counts_it(mock_client, done, stored):
+    await shopping_list_update(mock_client, 1, {"done": done, "note": "x"})
+    mock_client.update_shopping_list_item.assert_called_once_with(1, {"done": stored, "note": "x"})
+
+
+@pytest.mark.parametrize("done", ["on", 2, [1]])
+async def test_shopping_list_update_refuses_a_done_that_it_does_not_know(mock_client, done):
+    with pytest.raises(GrocyValidationError, match="done must be 1"):
+        await shopping_list_update(mock_client, 1, {"done": done})
+    mock_client.update_shopping_list_item.assert_not_called()
 
 
 async def test_shopping_list_remove(mock_client):
@@ -139,8 +153,6 @@ async def test_shopping_list_add_note_only_line(mock_client):
 
 
 async def test_shopping_list_add_requires_product_or_note(mock_client):
-    from grocy_mcp.exceptions import GrocyValidationError
-
     for kwargs in ({}, {"note": "   "}):
         with pytest.raises(GrocyValidationError, match="product, or a note"):
             await shopping_list_add(mock_client, **kwargs)
@@ -190,3 +202,32 @@ async def test_shopping_list_view_shows_the_quantity_of_note_only_lines(mock_cli
     assert "[8] Spinat — 5 (note)" in result
     assert "[9] Basilikum — 1 (note)" in result
     assert "Product None" not in result
+
+
+async def test_shopping_list_view_marks_what_is_ticked_off(mock_client):
+    mock_client.get_shopping_list.return_value = [
+        {"id": 1, "product_id": 1, "amount": 2, "note": "salted", "done": 1},
+        {"id": 2, "product_id": None, "amount": 1, "note": "Flowers", "done": 1},
+        {"id": 3, "product_id": None, "amount": 1, "note": "Stamps", "done": 0},
+        {"id": 4, "product_id": None, "amount": 1, "note": "Tape", "done": "true"},
+    ]
+
+    lines = (await shopping_list_view(mock_client)).splitlines()
+
+    assert lines[1].endswith(" (done) — 2 (salted)")
+    assert lines[2:] == [
+        "  [2] Flowers (done) — 1 (note)",
+        "  [3] Stamps — 1 (note)",
+        "  [4] Tape (done) — 1 (note)",
+    ]
+
+
+async def test_shopping_list_add_skip_if_present_says_when_the_item_is_ticked_off(mock_client):
+    mock_client.get_shopping_list.return_value = [
+        {"id": 8, "product_id": None, "amount": 1, "note": "Stamps", "done": 1}
+    ]
+
+    result = await shopping_list_add(mock_client, note="Stamps", skip_if_present=True)
+
+    assert "(done)" in result and "item ID 8" in result
+    mock_client.add_shopping_list_item.assert_not_called()

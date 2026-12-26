@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- `shopping_list_view` shows which items are ticked off, with "(done)" after the name, and so does
+  the reply of `shopping_list_add` when `skip_if_present` finds one. The description of
+  `shopping_list_update` says how to tick one off, `{"done": 1}`, which it could do all along: an
+  agent had to know, or took `entity_update`, which reaches far more than the list and now names
+  `shopping_list_update`. A `done` that is neither 1 nor 0 is refused, as Grocy would store it but
+  not count it
+
 ## [0.8.1] - 2026-12-26
 
 ### Changed
