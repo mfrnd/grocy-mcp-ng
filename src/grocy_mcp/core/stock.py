@@ -322,7 +322,7 @@ async def check_booking_ids(
             "shopping_locations",
             shopping_location_id,
             "Store (shopping location)",
-            "entity_list with shopping_locations",
+            "catalog_list with shopping_locations",
         ),
     ):
         if obj_id is None:

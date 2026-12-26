@@ -579,6 +579,10 @@ def create_mcp_server(
     ) -> str:
         """Add stock for a product (e.g. after a purchase).
 
+        `amount` is in the product's stock unit, which can differ from the unit it is bought in: a
+        six-pack of a product kept in pieces is 6. product_details shows the units and their
+        conversions.
+
         For a product with tare weight handling `amount` is net, the container left out.
         Grocy takes a gross weight there, so the product's stock and tare weight are read and
         added to it; a booking made from outside this server at the same moment can shift
@@ -586,7 +590,7 @@ def create_mcp_server(
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
-            amount: Quantity to add (e.g. 2.0 for two units).
+            amount: Quantity to add, in the product's stock unit (e.g. 2.0 for two units).
             price: Optional price paid per stock unit; stock_edit_entry can correct it
                 later.
             best_before_date: Optional best-before date, YYYY-MM-DD.
@@ -595,11 +599,11 @@ def create_mcp_server(
             location: Optional location name or numeric ID, instead of `location_id`
                 (not both).
             purchased_date: Optional purchase date, YYYY-MM-DD.
-            shopping_location_id: Optional store (shopping location) ID; entity_list with
+            shopping_location_id: Optional store (shopping location) ID; catalog_list with
                 shopping_locations lists the IDs.
             shopping_location: Optional store name or numeric ID, instead of
-                `shopping_location_id` (not both); entity_list with shopping_locations lists
-                the stores.
+                `shopping_location_id` (not both); catalog_list with shopping_locations
+                lists the stores.
             note: Optional note stored on the new stock entry (e.g. "from the market");
                 it shows in Grocy's stock entries and in stock_entries.
         """
@@ -642,7 +646,7 @@ def create_mcp_server(
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
-            amount: Quantity to consume.
+            amount: Quantity to consume, in the product's stock unit.
             from_location: Optional location name (e.g. "Freezer") or numeric ID to
                 consume from.
             spoiled: Mark the consumption as spoiled/wasted, so waste does not look like
@@ -751,7 +755,8 @@ def create_mcp_server(
 
         Args:
             entry_id: Stock entry ID (from stock_entries).
-            amount: New amount of this entry (greater than 0).
+            amount: New amount of this entry, in the product's stock unit (greater than
+                0).
             best_before_date: New best-before date, YYYY-MM-DD.
             price: New price per stock unit.
             purchased_date: New purchase date, YYYY-MM-DD.
@@ -821,7 +826,7 @@ def create_mcp_server(
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
-            amount: Quantity to transfer.
+            amount: Quantity to transfer, in the product's stock unit.
             to_location: Destination location name (e.g. "Fridge") or numeric location
                 ID.
             from_location: Optional source location name or numeric ID.
@@ -877,7 +882,7 @@ def create_mcp_server(
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
-            new_amount: The corrected total stock quantity.
+            new_amount: The corrected total stock quantity, in the product's stock unit.
             opened_amount: Optional number of units that should be opened, from 0 to
                 `new_amount`.
             price: Optional price per stock unit of the stock the inventory adds.
@@ -889,10 +894,10 @@ def create_mcp_server(
                 (not both).
             purchased_date: Optional purchase date of the stock the inventory adds, YYYY-MM-DD.
             shopping_location_id: Optional store (shopping location) ID of the stock the
-                inventory adds; entity_list with shopping_locations lists the IDs.
+                inventory adds; catalog_list with shopping_locations lists the IDs.
             shopping_location: Optional store name or numeric ID, instead of
-                `shopping_location_id` (not both); entity_list with shopping_locations lists
-                the stores.
+                `shopping_location_id` (not both); catalog_list with shopping_locations
+                lists the stores.
             note: Optional note stored on the stock entry the inventory adds (e.g. "found in
                 the cellar"); it shows in Grocy's stock entries and in stock_entries.
         """
@@ -924,7 +929,7 @@ def create_mcp_server(
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
-            amount: Number of units to mark as opened (default 1).
+            amount: Number of stock units to mark as opened (default 1).
         """
         async with _get_client() as client:
             return await stock_open(client, product, amount)
@@ -1020,7 +1025,7 @@ def create_mcp_server(
         Args:
             product: Product name (e.g. "Butter") or numeric product ID. Optional when
                 `note` is given.
-            amount: Quantity to buy (default 1).
+            amount: Quantity to buy, in the product's stock unit (default 1).
             list_id: Shopping list ID (default 1).
             note: Free-text note: a comment on a product ("salted"), or the whole line
                 when there is no product.
@@ -1039,8 +1044,8 @@ def create_mcp_server(
         Args:
             item_id: The shopping list item ID (from shopping_list_view output).
             data: JSON object with fields to update. Supported fields include
-                  "amount" (number), "note" (string), "product_id" (integer), and
-                  "done" (1 ticks the item off, 0 unticks it).
+                  "amount" (number, in the product's stock unit), "note" (string),
+                  "product_id" (integer), and "done" (1 ticks the item off, 0 unticks it).
                   Example: {"amount": 3, "note": "unsalted"}.
         """
         async with _get_client() as client:
@@ -1105,7 +1110,7 @@ def create_mcp_server(
 
         Args:
             item_id: The shopping list item ID (from shopping_list_view).
-            amount: New quantity.
+            amount: New quantity, in the product's stock unit.
         """
         async with _get_client() as client:
             return await shopping_list_set_amount(client, item_id, amount)
@@ -1269,8 +1274,8 @@ def create_mcp_server(
             name: Recipe name (e.g. "Banana Bread").
             description: Optional description or instructions for the recipe.
             ingredients: JSON array of ingredient objects. Each object should have
-                         "product_id" (integer) and "amount" (number). Use
-                         stock_search to find product IDs.
+                         "product_id" (integer) and "amount" (number, in the
+                         product's stock unit). Use stock_search to find product IDs.
                          Example: [{"product_id": 1, "amount": 2},
                          {"product_id": 5, "amount": 0.5}].
             description_format: How the description is given: "markdown" (the default),
@@ -1306,7 +1311,8 @@ def create_mcp_server(
             name: Recipe name (e.g. "Banana Bread").
             description: Optional description or instructions.
             ingredients: JSON array of ingredient objects. Each should have
-                         "product" (name or ID) and "amount" (number).
+                         "product" (name or ID) and "amount" (number, in the
+                         product's stock unit).
                          Example: [{"product": "Flour", "amount": 2},
                          {"product": "Banana", "amount": 3}].
             description_format: How the description is given: "markdown" (the default),
@@ -1394,7 +1400,8 @@ def create_mcp_server(
         Args:
             recipe: Recipe name or ID.
             product: Exact product name (e.g. "Flour") or numeric product ID.
-            amount: Quantity needed for the recipe (default 1).
+            amount: Quantity needed for the recipe's base servings, in the product's stock unit
+                (default 1).
         """
         async with _get_client() as client:
             return await recipe_add_ingredient(client, recipe, product, amount)
@@ -1510,7 +1517,7 @@ def create_mcp_server(
             product_group: Optional product group name or ID.
             default_best_before_days: Optional default best-before days (-1 = never
                 expires).
-            min_stock_amount: Optional minimum stock amount.
+            min_stock_amount: Optional minimum stock amount, in the stock unit.
             userfields: Optional {userfield: value}, e.g. {"shop_ids": "19753",
                 "notes": "...", "organic": 1}. A null value means "not known" and is
                 skipped.
@@ -1926,7 +1933,8 @@ def create_mcp_server(
         Args:
             start_date: Optional start date filter in YYYY-MM-DD format.
             end_date: Optional end date filter in YYYY-MM-DD format.
-            section_id: Optional meal-plan section filter.
+            section_id: Optional meal-plan section filter, by the ID that catalog_list with
+                meal_plan_sections shows.
         """
         async with _get_client() as client:
             return await meal_plan_summary_data(client, start_date, end_date, section_id)
@@ -2190,7 +2198,10 @@ def create_mcp_server(
 
     @tool(ADDITIVE)
     async def calendar_sharing_link_tool() -> dict:
-        """Show the public link to Grocy's iCal calendar."""
+        """Give the public link to Grocy's iCal calendar, creating it when there is none.
+
+        Whoever has the link can read the calendar without logging in.
+        """
         async with _get_client() as client:
             return await client.get_calendar_sharing_link()
 
@@ -2210,7 +2221,8 @@ def create_mcp_server(
 
         Args:
             group: Grocy file group, e.g. productpictures or recipepictures.
-            file_name: File name as Grocy shows it.
+            file_name: File name as the record holds it, such as picture_file_name in
+                product_list or recipe_list.
             force_picture: Serve the file as a picture even if Grocy would not.
             best_fit_width: Optional width to scale a picture down to.
             best_fit_height: Optional height to scale a picture down to.
@@ -2223,6 +2235,10 @@ def create_mcp_server(
     @tool(ADDITIVE)
     async def file_upload_tool(group: str, file_name: str, content_base64: str) -> dict:
         """Upload a file for Grocy to store, e.g. a product picture.
+
+        This only stores the file. It shows once its name is set in a record with entity_update:
+        picture_file_name of products or recipes, instruction_manual_file_name of equipment. A
+        name that is already taken in the group is refused.
 
         Args:
             group: Grocy file group, e.g. productpictures or recipepictures.
@@ -2238,7 +2254,8 @@ def create_mcp_server(
 
         Args:
             group: Grocy file group, e.g. productpictures or recipepictures.
-            file_name: File name as Grocy shows it.
+            file_name: File name as the record holds it, such as picture_file_name in
+                product_list or recipe_list.
         """
         async with _get_client() as client:
             return await file_delete(client, group, file_name)
@@ -2560,9 +2577,10 @@ def create_mcp_server(
         counted from 0).
 
         Args:
-            items: JSON array of confirmed apply items, each with product_id and amount,
-                and optionally price (per stock unit), best_before_date and
-                purchased_date (YYYY-MM-DD), location_id, shopping_location_id and note.
+            items: JSON array of confirmed apply items, each with product_id and amount (in
+                the product's stock unit), and optionally price (per stock unit),
+                best_before_date and purchased_date (YYYY-MM-DD), location_id,
+                shopping_location_id and note.
                 Example: [{"product_id": 39, "amount": 1, "price": 15.5}].
         """
         async with _get_client() as client:
@@ -2589,7 +2607,8 @@ def create_mcp_server(
                  shopping_location or shopping_location_id, note)
                 {"action": "transfer", "product": "Milk", "amount": 1,
                  "to_location": "Freezer", "from_location": "Fridge"}  (from_location optional)
-                Locations and stores are given by name or ID too. At most 100 actions.
+                Amounts are in the product's stock unit. Locations and stores are given by name
+                or ID too. At most 100 actions.
         """
         async with _get_client() as client:
             return await workflow_stock_apply_data(client, actions)
@@ -2604,7 +2623,8 @@ def create_mcp_server(
         shopping-item actions without applying them.
 
         Args:
-            items: JSON array of confirmed apply items, each with product_id and amount.
+            items: JSON array of confirmed apply items, each with product_id and amount (in
+                the product's stock unit).
             list_id: Shopping list ID to reconcile against.
         """
         async with _get_client() as client:

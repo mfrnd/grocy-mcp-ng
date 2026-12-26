@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   servings a recipe is planned and mark the meals that are done
 - `recipe_details` shows the desired servings, which `recipe_consume` takes, beside the base
   servings
+- The descriptions say what an agent could not know: that amounts are in the product's stock unit,
+  that `file_upload` does not yet attach a picture to its product or recipe, and that
+  `calendar_sharing_link` creates the link when there is none
 
 ### Fixed
 

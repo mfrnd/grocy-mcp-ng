@@ -65,7 +65,8 @@ Returned by the product-match and stock-intake previews.
 - `status` is `matched`, `ambiguous` or `unmatched`.
 - `matched_product_id` and `matched_product_name` are present only for `matched`.
 - `candidates` holds every plausible product from the matching stage that decided.
-- `suggested_amount` is the input item's `quantity`.
+- `suggested_amount` is the input item's `quantity`, as it was counted there: when that is not the
+  product's stock unit, such as cartons of a product kept in litres, convert it before the apply.
 
 ### Confirmed apply item
 
@@ -80,9 +81,10 @@ Used by the stock-intake apply and by the shopping-reconcile preview.
 ```
 
 - Only explicit Grocy IDs are accepted; apply steps never resolve names.
-- `amount` must be greater than `0`. The stock-intake apply books it as a net amount, the
-  container left out, also for a product with tare weight handling: Grocy reads an add of one as a
-  gross weight, so the product's stock and tare weight are added to `amount` first.
+- `amount` is in the product's stock unit and must be greater than `0`. The stock-intake
+  apply books it as a net amount, the container left out, also for a product with tare weight
+  handling: Grocy reads an add of one as a gross weight, so the product's stock and tare weight are
+  added to `amount` first.
 - Optional: `price`, `best_before_date`, `location_id`, `purchased_date`,
   `shopping_location_id` and `note`, which are booked with the stock; the note is stored on the
   new stock entry.

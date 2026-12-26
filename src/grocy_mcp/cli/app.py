@@ -518,7 +518,9 @@ def cmd_stock_info(
 @stock_app.command("add")
 def cmd_stock_add(
     product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
-    amount: float = typer.Argument(..., help="Quantity to add (e.g. 2.0 for two units)."),
+    amount: float = typer.Argument(
+        ..., help="Quantity to add, in the product's stock unit (e.g. 2.0 for two units)."
+    ),
     price: float | None = typer.Option(
         None,
         "--price",
@@ -547,7 +549,7 @@ def cmd_stock_add(
         None,
         "--shopping-location-id",
         help=(
-            "Optional store (shopping location) ID; entity_list with shopping_locations lists the"
+            "Optional store (shopping location) ID; catalog_list with shopping_locations lists the"
             " IDs."
         ),
     ),
@@ -556,7 +558,7 @@ def cmd_stock_add(
         "--shopping-location",
         help=(
             "Optional store name or numeric ID, instead of --shopping-location-id (not both);"
-            " entity_list with shopping_locations lists the stores."
+            " catalog_list with shopping_locations lists the stores."
         ),
     ),
     note: str | None = typer.Option(
@@ -569,6 +571,10 @@ def cmd_stock_add(
     ),
 ) -> None:
     """Add stock for a product (e.g. after a purchase).
+
+    AMOUNT is in the product's stock unit, which can differ from the unit it is bought in: a
+    six-pack of a product kept in pieces is 6. product_details shows the units and their
+    conversions.
 
     For a product with tare weight handling AMOUNT is net, the container left out.
     Grocy takes a gross weight there, so the product's stock and tare weight are read and
@@ -598,7 +604,7 @@ def cmd_stock_add(
 @stock_app.command("consume")
 def cmd_stock_consume(
     product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
-    amount: float = typer.Argument(..., help="Quantity to consume."),
+    amount: float = typer.Argument(..., help="Quantity to consume, in the product's stock unit."),
     from_location: str | None = typer.Option(
         None,
         "--from-location",
@@ -864,7 +870,9 @@ def cmd_stock_usage_stats(
 def cmd_stock_edit_entry(
     entry_id: int = typer.Argument(..., help="Stock entry ID (from stock_entries)."),
     amount: float | None = typer.Option(
-        None, "--amount", help=("New amount of this entry (greater than 0).")
+        None,
+        "--amount",
+        help=("New amount of this entry, in the product's stock unit (greater than 0)."),
     ),
     best_before_date: str | None = typer.Option(
         None, "--best-before-date", help="New best-before date, YYYY-MM-DD."
@@ -950,7 +958,7 @@ def cmd_stock_undo(
 @stock_app.command("transfer")
 def cmd_stock_transfer(
     product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
-    amount: float = typer.Argument(..., help="Quantity to transfer."),
+    amount: float = typer.Argument(..., help="Quantity to transfer, in the product's stock unit."),
     to_location: str = typer.Argument(
         ..., help=('Destination location name (e.g. "Fridge") or numeric location ID.')
     ),
@@ -986,7 +994,9 @@ def cmd_stock_transfer(
 @stock_app.command("inventory")
 def cmd_stock_inventory(
     product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
-    new_amount: float = typer.Argument(..., help="The corrected total stock quantity."),
+    new_amount: float = typer.Argument(
+        ..., help="The corrected total stock quantity, in the product's stock unit."
+    ),
     opened_amount: float | None = typer.Option(
         None,
         "--opened-amount",
@@ -1022,7 +1032,7 @@ def cmd_stock_inventory(
         None,
         "--shopping-location-id",
         help=(
-            "Optional store (shopping location) ID of the stock the inventory adds; entity_list"
+            "Optional store (shopping location) ID of the stock the inventory adds; catalog_list"
             " with shopping_locations lists the IDs."
         ),
     ),
@@ -1031,7 +1041,7 @@ def cmd_stock_inventory(
         "--shopping-location",
         help=(
             "Optional store name or numeric ID, instead of --shopping-location-id (not both);"
-            " entity_list with shopping_locations lists the stores."
+            " catalog_list with shopping_locations lists the stores."
         ),
     ),
     note: str | None = typer.Option(
@@ -1096,7 +1106,9 @@ def cmd_stock_inventory(
 @stock_app.command("open")
 def cmd_stock_open(
     product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
-    amount: float = typer.Argument(1.0, help="Number of units to mark as opened (default 1)."),
+    amount: float = typer.Argument(
+        1.0, help="Number of stock units to mark as opened (default 1)."
+    ),
 ) -> None:
     """Mark stock units as opened (e.g. an opened bottle of milk).
 
@@ -1250,7 +1262,9 @@ def cmd_shopping_list_add(
         None,
         help=('Product name (e.g. "Butter") or numeric product ID. Optional when --note is given.'),
     ),
-    amount: float = typer.Option(1.0, "--amount", "-a", help="Quantity to buy (default 1)."),
+    amount: float = typer.Option(
+        1.0, "--amount", "-a", help="Quantity to buy, in the product's stock unit (default 1)."
+    ),
     list_id: int = typer.Option(1, "--list-id", "-l", help="Shopping list ID (default 1)."),
     note: str | None = typer.Option(
         None,
@@ -1290,8 +1304,9 @@ def cmd_shopping_list_update(
     data: str = typer.Argument(
         ...,
         help=(
-            'JSON object with fields to update. Supported fields include "amount" (number), "note"'
-            ' (string), "product_id" (integer), and "done" (1 ticks the item off, 0 unticks it).'
+            'JSON object with fields to update. Supported fields include "amount" (number, in the '
+            'product\'s stock unit), "note" (string), "product_id" (integer), and "done" (1 '
+            "ticks the item off, 0 unticks it)."
             ' Example: \'{"amount": 3, "note": "unsalted"}\'.'
         ),
     ),
@@ -1386,7 +1401,7 @@ def cmd_shopping_list_add_below_min_stock(
 @shopping_list_app.command("set-amount")
 def cmd_shopping_list_set_amount(
     item_id: int = typer.Argument(..., help="The shopping list item ID (from shopping_list_view)."),
-    amount: float = typer.Argument(..., help="New quantity."),
+    amount: float = typer.Argument(..., help="New quantity, in the product's stock unit."),
 ) -> None:
     """Change the quantity for a shopping list item.
 
@@ -1666,7 +1681,8 @@ def cmd_recipe_create(
         "-i",
         help=(
             'JSON array of ingredient objects. Each object should have "product_id" (integer) and '
-            '"amount" (number). Use stock_search to find product IDs. Example: \'[{"product_id": 1,'
+            '"amount" (number, in the product\'s stock unit). Use stock_search to find '
+            'product IDs. Example: \'[{"product_id": 1,'
             ' "amount": 2}, {"product_id": 5, "amount": 0.5}]\'.'
         ),
     ),
@@ -1718,7 +1734,8 @@ def cmd_recipe_create_by_name(
         "-i",
         help=(
             'JSON array of ingredient objects. Each should have "product" (name or ID) and '
-            '"amount" (number). Example: \'[{"product": "Flour", "amount": 2}, {"product": '
+            '"amount" (number, in the product\'s stock unit). Example: '
+            '\'[{"product": "Flour", "amount": 2}, {"product": '
             '"Banana", "amount": 3}]\'.'
         ),
     ),
@@ -1859,7 +1876,13 @@ def cmd_recipe_add_ingredient(
         ..., help=('Exact product name (e.g. "Flour") or numeric product ID.')
     ),
     amount: float = typer.Option(
-        1.0, "--amount", "-a", help=("Quantity needed for the recipe (default 1).")
+        1.0,
+        "--amount",
+        "-a",
+        help=(
+            "Quantity needed for the recipe's base servings, in the product's stock unit "
+            "(default 1)."
+        ),
     ),
 ) -> None:
     """Add an ingredient to an existing recipe using the product name."""
@@ -2073,7 +2096,7 @@ def cmd_product_create(
         help=("Optional default best-before days (-1 = never expires)."),
     ),
     min_stock_amount: float | None = typer.Option(
-        None, "--min-stock-amount", help="Optional minimum stock amount."
+        None, "--min-stock-amount", help="Optional minimum stock amount, in the stock unit."
     ),
     userfields: str | None = typer.Option(
         None,
@@ -2737,7 +2760,12 @@ def cmd_meal_plan_summary(
         None, "--end-date", help=("Optional end date filter in YYYY-MM-DD format.")
     ),
     section_id: int | None = typer.Option(
-        None, "--section-id", help="Optional meal-plan section filter."
+        None,
+        "--section-id",
+        help=(
+            "Optional meal-plan section filter, by the ID that "
+            "catalog_list with meal_plan_sections shows."
+        ),
     ),
 ) -> None:
     """Summarise the meal plan over a date range, with recipe, product and section names.
@@ -3251,7 +3279,10 @@ def cmd_calendar_ical() -> None:
 
 @calendar_app.command("sharing-link")
 def cmd_calendar_sharing_link() -> None:
-    """Show the public link to Grocy's iCal calendar."""
+    """Give the public link to Grocy's iCal calendar, creating it when there is none.
+
+    Whoever has the link can read the calendar without logging in.
+    """
     if _output_json:
 
         async def _inner_json():
@@ -3276,7 +3307,13 @@ def cmd_file_download(
     group: str = typer.Argument(
         ..., help=("Grocy file group, e.g. productpictures or recipepictures.")
     ),
-    file_name: str = typer.Argument(..., help="File name as Grocy shows it."),
+    file_name: str = typer.Argument(
+        ...,
+        help=(
+            "File name as the record holds it, such as picture_file_name "
+            "in product_list or recipe_list."
+        ),
+    ),
     output: str | None = typer.Option(None, "--output", "-o", help="Optional output path."),
     force_picture: bool = typer.Option(
         False, "--force-picture", help=("Serve the file as a picture even if Grocy would not.")
@@ -3321,7 +3358,12 @@ def cmd_file_upload(
     file_name: str = typer.Argument(..., help="File name to store it under."),
     path: str = typer.Argument(..., help="Local file path to upload."),
 ) -> None:
-    """Upload a file for Grocy to store, e.g. a product picture."""
+    """Upload a file for Grocy to store, e.g. a product picture.
+
+    This only stores the file. It shows once its name is set in a record with entity_update:
+    picture_file_name of products or recipes, instruction_manual_file_name of equipment. A
+    name that is already taken in the group is refused.
+    """
     content_base64 = _read_file_base64(path)
     if _output_json:
 
@@ -3344,7 +3386,13 @@ def cmd_file_delete(
     group: str = typer.Argument(
         ..., help=("Grocy file group, e.g. productpictures or recipepictures.")
     ),
-    file_name: str = typer.Argument(..., help="File name as Grocy shows it."),
+    file_name: str = typer.Argument(
+        ...,
+        help=(
+            "File name as the record holds it, such as picture_file_name "
+            "in product_list or recipe_list."
+        ),
+    ),
 ) -> None:
     """Delete a file that Grocy stores."""
 
@@ -3889,7 +3937,8 @@ def cmd_workflow_stock_intake_apply(
     items: str = typer.Argument(
         ...,
         help=(
-            "JSON array of confirmed apply items, each with product_id and amount, and optionally "
+            "JSON array of confirmed apply items, each with product_id and amount (in the "
+            "product's stock unit), and optionally "
             "price (per stock unit), best_before_date and purchased_date (YYYY-MM-DD), "
             'location_id, shopping_location_id and note. Example: \'[{"product_id": 39, "amount": '
             '1, "price": 15.5}]\'.'
@@ -3932,7 +3981,8 @@ def cmd_workflow_stock_apply(
             "(optional, as for stock_inventory: opened_amount, price, best_before_date, location or "
             "location_id, purchased_date, shopping_location or shopping_location_id, note) "
             '{"action": "transfer", "product": "Milk", "amount": 1, "to_location": "Freezer", '
-            '"from_location": "Fridge"}  (from_location optional) Locations and stores are given '
+            '"from_location": "Fridge"}  (from_location optional) Amounts are in '
+            "the product's stock unit. Locations and stores are given "
             "by name or ID too. At most 100 actions."
         ),
     ),
@@ -3966,7 +4016,10 @@ def cmd_workflow_stock_apply(
 def cmd_workflow_shopping_reconcile_preview(
     items: str = typer.Argument(
         ...,
-        help="JSON array of confirmed apply items, each with product_id and amount.",
+        help=(
+            "JSON array of confirmed apply items, each with product_id and amount (in the "
+            "product's stock unit)."
+        ),
     ),
     list_id: int = typer.Option(
         1, "--list-id", "-l", help="Shopping list ID to reconcile against."
