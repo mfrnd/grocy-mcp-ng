@@ -211,7 +211,7 @@ battery_app = typer.Typer(help="Batteries: list, track charges, create and updat
 equipment_app = typer.Typer(help="Equipment: list, show, create and update.")
 calendar_app = typer.Typer(help="Calendar: what is planned, and Grocy's iCal calendar.")
 file_app = typer.Typer(help="Files that Grocy stores: download, upload and delete.")
-print_app = typer.Typer(help="Printing labels and the shopping list on Grocy's printers.")
+print_app = typer.Typer(help="Printing labels and shopping lists on Grocy's printers.")
 discover_app = typer.Typer(help="Discovery: find names, and the entities and fields Grocy has.")
 system_app = typer.Typer(help="System: Grocy's version, time zone, local time and users.")
 entity_app = typer.Typer(
@@ -3424,12 +3424,16 @@ def cmd_print_battery_label(
 
 
 @print_app.command("shopping-list-thermal")
-def cmd_print_shopping_list_thermal() -> None:
-    """Print the shopping list on Grocy's thermal printer."""
+def cmd_print_shopping_list_thermal(
+    list_id: int = typer.Option(
+        1, "--list-id", "-l", help="Shopping list ID to print (default 1)."
+    ),
+) -> None:
+    """Print a shopping list on Grocy's thermal printer."""
 
     async def _inner():
         async with _client() as client:
-            return await print_shopping_list_thermal(client)
+            return await print_shopping_list_thermal(client, list_id)
 
     _exec(_inner())
 

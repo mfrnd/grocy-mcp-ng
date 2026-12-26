@@ -2296,10 +2296,14 @@ def create_mcp_server(
             return await print_battery_label(client, battery)
 
     @tool(ADDITIVE)
-    async def print_shopping_list_thermal_tool() -> str:
-        """Print the shopping list on Grocy's thermal printer."""
+    async def print_shopping_list_thermal_tool(list_id: int = 1) -> str:
+        """Print a shopping list on Grocy's thermal printer.
+
+        Args:
+            list_id: Shopping list ID to print (default 1).
+        """
         async with _get_client() as client:
-            return await print_shopping_list_thermal(client)
+            return await print_shopping_list_thermal(client, list_id)
 
     # --------------------------------------------------------------- Discover
 

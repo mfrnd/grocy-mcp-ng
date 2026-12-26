@@ -30,7 +30,16 @@ from datetime import timedelta
 import pytest
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.core import chores, meal_plan, product_merge, products, recipes, shopping, stock
+from grocy_mcp.core import (
+    chores,
+    files,
+    meal_plan,
+    product_merge,
+    products,
+    recipes,
+    shopping,
+    stock,
+)
 from grocy_mcp.exceptions import GrocyValidationError, GrocyVersionError
 from testbed import config as testbed_config
 from testbed.seed.manage import _database_path, check_api_key, install_api_key, reset_demo_data
@@ -447,6 +456,12 @@ async def test_shopping_list_clear_and_delete_take_only_the_items_meant(grocy):
     await shopping.shopping_list_delete(grocy, camping)
     assert await listed() == before
     assert "Camping" not in await _by_name(grocy, "shopping_lists")
+
+
+async def test_printing_asks_for_the_list_given(grocy):
+    """There is no printer, but Grocy looks for the list first; it prints list 1 for none."""
+    with pytest.raises(GrocyValidationError, match="Shopping list does not exist"):
+        await files.print_shopping_list_thermal(grocy, 99)
 
 
 async def test_chore_undo_takes_back_the_execution_but_not_the_product_consumed(grocy):

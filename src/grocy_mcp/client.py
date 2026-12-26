@@ -719,8 +719,10 @@ class GrocyClient:
         resp = await self._request("GET", f"/recipes/{recipe_id}/printlabel", retry=False)
         return self._json(resp)
 
-    async def print_shopping_list_thermal(self) -> dict:
-        resp = await self._request("GET", "/print/shoppinglist/thermal", retry=False)
+    async def print_shopping_list_thermal(self, list_id: int = 1) -> dict:
+        resp = await self._request(
+            "GET", "/print/shoppinglist/thermal", params={"list": list_id}, retry=False
+        )
         return self._json(resp)
 
     # --- System ---

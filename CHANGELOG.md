@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ticked off keeps counting for the shopping list
 - `recipe_create` and `recipe_create_by_name` take `base_servings`, the servings that the amounts
   are for, and `recipe_update` sets `desired_servings` and `base_servings`
+- `print_shopping_list_thermal` takes a `list_id`; it could only print list 1
 
 ### Changed
 
