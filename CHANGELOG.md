@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.8.1] - 2026-12-26
 
 ### Changed
 
@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer the severity and CodeQL's message
 - The check `code scanning passed` fails on a suppression under which CodeQL finds nothing. It only
   warned before
+
+### Fixed
+
+- **A crafted Markdown description could block the server**: turning it into HTML took seconds or
+  longer, in which the server answered nobody. A line with thousands of `<!--` before one `-->` did
+  that, and so did one HTML tag of under 200 characters with no-break spaces between its attributes.
+  `markdown-it-py` 4.4.0 fixes both and is the oldest version allowed (before: 3.0). The container
+  image has it too
 
 ## [0.8.0] - 2026-12-26
 
