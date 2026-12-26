@@ -31,8 +31,10 @@ import pytest
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core import (
+    batteries,
     chores,
     files,
+    locations,
     meal_plan,
     product_merge,
     products,
@@ -564,6 +566,33 @@ async def test_chore_update_moves_the_next_time_only_and_changes_who_does_it(gro
     assert (await state())[0] == f"{next_month} 23:59:59"
     await chores.chore_update(grocy, "Bins", period_type="hourly", period_interval=5)
     assert (await state())[0] == f"{now.date()} 05:00:00"  # a day's chore was done at 00:00
+
+
+async def test_what_is_retired_leaves_the_lists_but_not_grocy(grocy):
+    chore, battery = "Take out recycling", "Kitchen Scale Battery"
+
+    async def listed() -> tuple[bool, bool, bool]:
+        return (
+            chore in await chores.chore_list(grocy),
+            battery in await batteries.battery_list(grocy),
+            "(inactive)" not in await locations.location_list(grocy),
+        )
+
+    held = await _held(grocy, "Rice")
+    for active in (False, True):
+        await chores.chore_update(grocy, chore, active=active)
+        await batteries.battery_update(grocy, battery, active=active)
+        await locations.location_update(grocy, "Pantry", active=active)
+        assert await listed() == (active, active, active)
+        for details in (
+            await chores.chore_details(grocy, chore),
+            await batteries.battery_details(grocy, battery),
+        ):
+            assert ("Active: no" in details) == (not active)
+        if not active:
+            with pytest.raises(GrocyValidationError, match="Source location does not exist"):
+                await stock.stock_transfer(grocy, "Rice", 1, "Fridge", from_location="Pantry")
+        assert await _held(grocy, "Rice") == held
 
 
 async def test_task_update_empties_what_clear_names(grocy):

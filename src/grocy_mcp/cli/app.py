@@ -71,7 +71,7 @@ from grocy_mcp.core.files import (
     print_shopping_list_thermal,
     print_stock_entry_label,
 )
-from grocy_mcp.core.locations import location_create, location_list
+from grocy_mcp.core.locations import location_create, location_list, location_update
 from grocy_mcp.core.meal_plan import (
     meal_plan_add,
     meal_plan_add_to_shopping_list,
@@ -2674,7 +2674,7 @@ def cmd_chore_update(
 def cmd_location_list() -> None:
     """List all storage locations in Grocy.
 
-    Shows location names, IDs, and whether each is a freezer.
+    Shows location names, IDs, and whether each is a freezer or retired (inactive).
     """
     if _output_json:
 
@@ -2705,6 +2705,44 @@ def cmd_location_create(
     async def _inner():
         async with _client() as client:
             return await location_create(client, name, is_freezer, description)
+
+    _exec(_inner())
+
+
+@location_app.command("update")
+def cmd_location_update(
+    location: str = typer.Argument(..., help="Location name or numeric ID."),
+    name: str | None = typer.Option(None, "--name", help="Optional new name."),
+    is_freezer: bool | None = typer.Option(
+        None,
+        "--is-freezer/--no-is-freezer",
+        help="Whether this location is a freezer; --no-is-freezer if not.",
+    ),
+    description: str | None = typer.Option(
+        None, "--description", help='Optional new description; "" empties it.'
+    ),
+    active: bool | None = typer.Option(
+        None,
+        "--active/--no-active",
+        help=(
+            "--no-active retires the location: Grocy no longer offers it, and stock that lies "
+            "there stays, but can no longer be transferred, so move it first. --active brings "
+            "it back."
+        ),
+    ),
+) -> None:
+    """Change a storage location; only the fields given change."""
+
+    async def _inner():
+        async with _client() as client:
+            return await location_update(
+                client,
+                location,
+                name=name,
+                is_freezer=is_freezer,
+                description=description,
+                active=active,
+            )
 
     _exec(_inner())
 
@@ -3187,7 +3225,13 @@ def cmd_catalog_update(
     ),
     obj_id: int = typer.Argument(..., help="Record ID."),
     data: str = typer.Argument(
-        ..., help=('JSON object of the fields to change, e.g. \'{"name": "Herbs"}\'.')
+        ...,
+        help=(
+            'JSON object of the fields to change, e.g. \'{"name": "Herbs"}\'. \'{"active": 0}\' '
+            "retires a record, which Grocy then no longer offers but which stays where it is "
+            "used; shopping_lists, meal_plan_sections and quantity_unit_conversions have no "
+            "such field."
+        ),
     ),
 ) -> None:
     """Update a record in a catalog entity; only the fields given change."""
@@ -3376,13 +3420,21 @@ def cmd_battery_update(
     description: str | None = typer.Option(
         None, "--description", "-d", help="Optional new description."
     ),
+    active: bool | None = typer.Option(
+        None,
+        "--active/--no-active",
+        help=(
+            "--no-active retires the battery: it is no longer due nor listed, and keeps its "
+            "history. Its name and ID still work here, to bring it back with --active."
+        ),
+    ),
 ) -> None:
     """Update a battery; only the fields given change."""
 
     async def _inner():
         async with _client() as client:
             return await battery_update(
-                client, battery, name, used_in, charge_interval_days, description
+                client, battery, name, used_in, charge_interval_days, description, active=active
             )
 
     _exec(_inner())

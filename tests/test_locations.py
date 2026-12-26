@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock
 
-from grocy_mcp.core.locations import location_create, location_list
+from grocy_mcp.core.locations import location_create, location_list, location_update
 
 
 async def test_location_list():
@@ -10,6 +10,7 @@ async def test_location_list():
     client.get_objects.return_value = [
         {"id": 1, "name": "Fridge", "is_freezer": 0, "description": ""},
         {"id": 2, "name": "Freezer", "is_freezer": 1, "description": "Garage freezer"},
+        {"id": 3, "name": "Cellar", "is_freezer": 0, "active": 0},
     ]
     result = await location_list(client)
     assert "Fridge" in result
@@ -18,6 +19,7 @@ async def test_location_list():
     assert "Garage freezer" in result
     assert "[1]" in result
     assert "[2]" in result
+    assert "  [3] Cellar (inactive)" in result.splitlines()
 
 
 async def test_location_list_empty():
@@ -44,3 +46,12 @@ async def test_location_create_freezer_with_description():
         "locations", {"name": "Deep Freeze", "is_freezer": 1, "description": "Basement"}
     )
     assert "'Deep Freeze'" in result
+
+
+async def test_location_update():
+    client = AsyncMock()
+    result = await location_update(client, "2", name=" Chest ", is_freezer=False, active=False)
+    client.update_object.assert_awaited_once_with(
+        "locations", 2, {"name": "Chest", "is_freezer": 0, "active": 0}
+    )
+    assert result == "Location '2' updated: name 'Chest', is_freezer no, active no."

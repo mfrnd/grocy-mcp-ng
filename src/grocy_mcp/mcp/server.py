@@ -70,7 +70,7 @@ from grocy_mcp.core.files import (
     print_shopping_list_thermal,
     print_stock_entry_label,
 )
-from grocy_mcp.core.locations import location_create, location_list
+from grocy_mcp.core.locations import location_create, location_list, location_update
 from grocy_mcp.core.meal_plan import (
     meal_plan_add,
     meal_plan_add_to_shopping_list,
@@ -1850,7 +1850,7 @@ def create_mcp_server(
     async def location_list_tool() -> str:
         """List all storage locations in Grocy.
 
-        Shows location names, IDs, and whether each is a freezer.
+        Shows location names, IDs, and whether each is a freezer or retired (inactive).
         """
         async with _get_client() as client:
             return await location_list(client)
@@ -1868,6 +1868,35 @@ def create_mcp_server(
         """
         async with _get_client() as client:
             return await location_create(client, name, is_freezer, description)
+
+    @tool(IDEMPOTENT, "stock")
+    async def location_update_tool(
+        location: NameOrId,
+        name: str | None = None,
+        is_freezer: bool | None = None,
+        description: str | None = None,
+        active: bool | None = None,
+    ) -> str:
+        """Change a storage location; only the fields given change.
+
+        Args:
+            location: Location name or numeric ID.
+            name: Optional new name.
+            is_freezer: Whether this location is a freezer.
+            description: Optional new description; "" empties it.
+            active: False retires the location: Grocy no longer offers it, and stock that lies
+                there stays, but can no longer be transferred, so move it first. True brings it
+                back.
+        """
+        async with _get_client() as client:
+            return await location_update(
+                client,
+                location,
+                name=name,
+                is_freezer=is_freezer,
+                description=description,
+                active=active,
+            )
 
     # ------------------------------------------------------------------- Task
 
@@ -2164,7 +2193,10 @@ def create_mcp_server(
             entity: Catalog entity that can be written, e.g. product_groups;
                 products_last_purchased and products_average_price are read-only.
             obj_id: Record ID.
-            data: JSON object of the fields to change, e.g. {"name": "Herbs"}.
+            data: JSON object of the fields to change, e.g. {"name": "Herbs"}. {"active": 0}
+                retires a record, which Grocy then no longer offers but which stays where it is
+                used; shopping_lists, meal_plan_sections and quantity_unit_conversions have no
+                such field.
         """
         async with _get_client() as client:
             return await catalog_update(client, entity, obj_id, data)
@@ -2261,6 +2293,7 @@ def create_mcp_server(
         used_in: str | None = None,
         charge_interval_days: int | None = None,
         description: str | None = None,
+        active: bool | None = None,
     ) -> str:
         """Update a battery; only the fields given change.
 
@@ -2270,10 +2303,12 @@ def create_mcp_server(
             used_in: Optional new text saying what the battery is used in.
             charge_interval_days: Optional new number of days between charges; 0 tracks none.
             description: Optional new description.
+            active: False retires the battery: it is no longer due nor listed, and keeps its
+                history. Its name and ID still work here, to bring it back with true.
         """
         async with _get_client() as client:
             return await battery_update(
-                client, battery, name, used_in, charge_interval_days, description
+                client, battery, name, used_in, charge_interval_days, description, active=active
             )
 
     # -------------------------------------------------------------- Equipment
