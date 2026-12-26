@@ -75,6 +75,13 @@ async def _chore(grocy: GrocyClient, chore_id: int) -> dict:
     return next(row for row in await grocy.get_chores() if row["chore_id"] == chore_id)
 
 
+async def _needs(grocy: GrocyClient, recipe: str) -> dict[str, float]:
+    """How much of each product a recipe needs, as Grocy works it out."""
+    recipe_id = (await _by_name(grocy, "recipes"))[recipe]["id"]
+    rows = await grocy.get_objects("recipes_pos_resolved", f"recipe_id={recipe_id}")
+    return {row["product_name"]: row["recipe_amount"] for row in rows}
+
+
 async def _entries(grocy: GrocyClient, product: str) -> list[dict]:
     """The stock entries of a product, the oldest first."""
     product_id = (await _by_name(grocy, "products"))[product]["id"]
@@ -609,3 +616,156 @@ async def test_task_update_empties_what_clear_names(grocy):
     )
     task = await grocy.get_object("tasks", task["id"])
     assert [task[field] for field in fields] == [None] * 4
+
+
+async def test_product_units_need_a_conversion_which_grocy_would_make_up(grocy):
+    units = await _by_name(grocy, "quantity_units")
+    eggs = (await _by_name(grocy, "products"))["Eggs"]
+    piece = next(unit for unit in units.values() if unit["id"] == eggs["qu_id_stock"])
+    other = next(unit for unit in units.values() if unit["id"] != eggs["qu_id_stock"])
+    with pytest.raises(GrocyValidationError, match=f"no conversion from {other['name']}"):
+        await products.product_update(grocy, "Eggs", purchase_unit=other["name"])
+
+    await grocy.create_object(
+        "quantity_unit_conversions",
+        {
+            "from_qu_id": other["id"],
+            "to_qu_id": piece["id"],
+            "factor": 10,
+            "product_id": eggs["id"],
+        },
+    )
+    await products.product_update(grocy, "Eggs", purchase_unit=other["name"])
+    await products.product_add_barcode(grocy, "Eggs", "4001234", 1, other["name"])
+    details = await products.product_details(grocy, "Eggs")
+    assert f"purchase {other['name']}, " in details
+    assert f"1 {other['name']} = 10 {piece['name']}" in details
+    assert f"4001234: 1 {other['name']}" in details
+    assert (await grocy.get_stock_by_barcode("4001234"))["product"]["id"] == eggs["id"]
+    await products.product_add_barcode(grocy, "Eggs", "Ab-12")
+    assert (await grocy.get_stock_by_barcode("aB-12"))["product"]["id"] == eggs["id"]
+    with pytest.raises(GrocyValidationError, match="Ab-12 already belongs to 'Eggs'"):
+        await products.product_add_barcode(grocy, "Garlic", "aB-12")
+    await products.product_remove_barcode(grocy, "4001234")
+    assert "4001234" not in await products.product_details(grocy, "Eggs")
+
+
+async def test_product_update_empties_and_retires_and_brings_back(grocy):
+    await products.product_update(
+        grocy, "Garlic", store="Farmers Market", description="Bulbs", parent_product="Eggs"
+    )
+    fields = ("shopping_location_id", "description", "parent_product_id", "product_group_id")
+    garlic = (await _by_name(grocy, "products"))["Garlic"]
+    assert None not in [garlic[field] for field in fields[:3]]
+    with pytest.raises(GrocyValidationError, match="'Garlic' .* has a parent product itself"):
+        await products.product_update(grocy, "Rice", parent_product="Garlic")
+    await products.product_update(
+        grocy, "Garlic", clear=["store", "description", "parent_product", "product_group"]
+    )
+    garlic = (await _by_name(grocy, "products"))["Garlic"]
+    assert [garlic[field] for field in fields] == [None] * 4
+
+    with pytest.raises(GrocyValidationError, match="still has"):
+        await products.product_update(grocy, "Eggs", active=False)
+    await grocy.create_object(
+        "products",
+        {
+            "name": "Ink",
+            "location_id": garlic["location_id"],
+            "qu_id_stock": garlic["qu_id_stock"],
+            "qu_id_purchase": garlic["qu_id_stock"],
+        },
+    )
+    for active in (False, True):
+        await products.product_update(grocy, "Ink", active=active)
+        state = await products.product_details(grocy, "Ink")
+        assert f"Active: {'yes' if active else 'no'}" in state
+
+
+async def test_new_stock_takes_the_freezing_days_only_in_a_freezer_that_is_named(grocy):
+    await locations.location_create(grocy, "Chest freezer", is_freezer=True)
+    await products.product_update(
+        grocy,
+        "Garlic",
+        location="Chest freezer",
+        default_best_before_days=30,
+        default_best_before_days_after_freezing=7,
+    )
+    before = len(await _entries(grocy, "Garlic"))
+    await stock.stock_add(grocy, "Garlic", 1)
+    await stock.stock_add(grocy, "Garlic", 1, location="Chest freezer")
+    today = (await grocy.get_local_time()).date()
+    added = (await _entries(grocy, "Garlic"))[before:]
+    assert [entry["best_before_date"] for entry in added] == [
+        (today + timedelta(days=days)).isoformat() for days in (30, 7)
+    ]
+
+
+async def test_an_included_recipe_counts_and_a_deleted_one_takes_its_meals(grocy):
+    omelette, pasta = "Tomato Omelette", "Pasta Pomodoro"
+    alone = await _needs(grocy, omelette)
+    assert "Pasta" not in alone
+    await recipes.recipe_set_included(grocy, omelette, pasta, 2)
+    assert (await _needs(grocy, omelette))["Pasta"] == 2
+    assert f"2 serving(s) of '{pasta}'" in await recipes.recipe_details(grocy, omelette)
+    for outer, inner in ((pasta, omelette), (pasta, pasta)):
+        with pytest.raises(GrocyValidationError, match="Recursive nested recipe"):
+            await recipes.recipe_set_included(grocy, outer, inner)
+    with pytest.raises(GrocyValidationError, match=f"is included in '{omelette}'"):
+        await recipes.recipe_delete(grocy, pasta)
+    await recipes.recipe_set_included(grocy, omelette, pasta, 0)
+    assert await _needs(grocy, omelette) == alone
+
+    planned = (await _by_name(grocy, "recipes"))[pasta]["id"]
+    before = await grocy.get_objects("meal_plan")
+    meals = [meal["id"] for meal in before if meal["recipe_id"] == planned]
+    assert f"{len(meals)} meal plan entr" in await recipes.recipe_delete(grocy, pasta)
+    after = {meal["id"] for meal in await grocy.get_objects("meal_plan")}
+    assert meals and after == {meal["id"] for meal in before} - set(meals)
+
+
+async def test_an_ingredient_takes_another_product_with_its_unit(grocy):
+    recipe = "Fluffy Pancakes"
+    pancakes = (await _by_name(grocy, "recipes"))[recipe]["id"]
+    flour, bread = [(await _by_name(grocy, "products"))[name] for name in ("Flour", "Bread")]
+    assert flour["qu_id_stock"] != bread["qu_id_stock"]
+    position = next(
+        row["id"]
+        for row in await grocy.get_objects("recipes_pos", f"recipe_id={pancakes}")
+        if row["product_id"] == flour["id"]
+    )
+    await recipes.recipe_update_ingredient(
+        grocy, position, product="Bread", amount=3, variable_amount="a lot", note="soft"
+    )
+    row = await grocy.get_object("recipes_pos", position)
+    assert (row["product_id"], row["qu_id"]) == (bread["id"], bread["qu_id_stock"])
+    assert (await _needs(grocy, recipe))["Bread"] == 3
+    await recipes.recipe_update_ingredient(grocy, position, clear=["variable_amount", "note"])
+    row = await grocy.get_object("recipes_pos", position)
+    assert (row["variable_amount"], row["note"]) == (None, None)
+
+
+async def test_a_recipe_books_the_product_it_makes_until_that_is_cleared(grocy):
+    recipe = "Tomato Omelette"
+    await recipes.recipe_update(grocy, recipe, product="Eggs", desired_servings=1)
+    assert "Makes: 'Eggs'" in await recipes.recipe_details(grocy, recipe)
+    before = sum((await _held(grocy, "Eggs")).values())
+    used = (await _needs(grocy, recipe))["Eggs"]
+    await recipes.recipe_consume(grocy, recipe, allow_partial=True)
+    assert sum((await _held(grocy, "Eggs")).values()) == before - used + 1
+    await recipes.recipe_update(grocy, recipe, clear=["product"])
+    assert "Makes:" not in await recipes.recipe_details(grocy, recipe)
+
+
+async def test_a_planned_product_shows_and_counts_for_the_shopping_list(grocy):
+    day = (await grocy.get_local_time()).date().isoformat()
+    await meal_plan.meal_plan_add(grocy, day, product="Rice", product_amount=5000)
+    line = next(
+        row for row in (await meal_plan.meal_plan_list(grocy)).splitlines() if "Rice" in row
+    )
+    assert "(product) — Rice, 5000 in its stock unit" in line
+    await shopping.shopping_list_clear(grocy, 1)
+    await meal_plan.meal_plan_add_to_shopping_list(grocy)
+    rice = (await _by_name(grocy, "products"))["Rice"]["id"]
+    listed = await grocy.get_objects("shopping_list")
+    assert rice in {row["product_id"] for row in listed}

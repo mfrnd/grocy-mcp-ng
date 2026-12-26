@@ -165,24 +165,24 @@ def _product_problems(r: _Records) -> list[str]:
     """What the state and the relations of the two products do not allow."""
     kept, removed, keep_id = _ref(r.kept), _ref(r.removed), r.kept["id"]
     problems = [
-        f"{_ref(product)} is inactive, and Grocy merges only active products. Set its active to 1 "
-        "with entity_update first."
+        f"{_ref(product)} is inactive, and Grocy merges only active products. Set its active to "
+        "true with product_update first."
         for product in (r.kept, r.removed)
         if not is_truthy_value(product.get("active", 1))
     ]
     if r.children:
         if any(_is(child["id"], keep_id) for child in r.children):
-            target = f"to null for {kept}"
+            what = f"Empty the parent_product of {kept}"
             if len(r.children) > 1:
-                target += " and to another product or null for the others"
+                what += " and change or empty that of the others"
         elif is_reference_set(r.kept.get("parent_product_id")):
-            target = f"to another product or null (as a child product, {kept} cannot have any)"
+            what = f"Change or empty their parent_product (a child product, {kept} cannot have any)"
         else:
-            target = f"to {keep_id}"
+            what = f"Set their parent_product to {keep_id}"
         problems.append(
             f"{removed} has child products, which would lose their parent: "
-            f"{_refs([c['id'] for c in r.children], r.children)}. Set their parent_product_id "
-            f"{target} with entity_update first."
+            f"{_refs([c['id'] for c in r.children], r.children)}. {what} with product_update "
+            "first; its clear empties it."
         )
     if is_truthy_value(r.kept.get("no_own_stock")) and (r.stock or r.producing):
         problems.append(
@@ -195,8 +195,8 @@ def _product_problems(r: _Records) -> list[str]:
     if consuming:
         problems.append(
             f"Chores consume {removed}, and Grocy does not move them: "
-            f"{_refs(consuming, r.chores)}. Set their product_id to {keep_id} with entity_update "
-            "first."
+            f"{_refs(consuming, r.chores)}. Set their product to {keep_id}, with its "
+            "product_amount, with chore_update first."
         )
     return problems
 

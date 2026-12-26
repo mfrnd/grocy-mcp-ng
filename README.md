@@ -23,15 +23,16 @@ rather than by Grocy's numeric IDs.
 - **Stock**: overview, search, add, consume, transfer, inventory, expiring products, corrections
   to entries and bookings, and merging duplicate products
 - **Shopping lists**: view, add, tick off, remove, and fill from what is below its minimum
-- **Recipes and meal plans**: list, create, copy, check against the stock, consume, add what is
-  missing to a shopping list
-- **Chores, tasks, batteries, equipment**: what is due, and marking it done
+- **Products**: create, change, barcodes, units, and retiring what is no longer bought
+- **Recipes and meal plans**: list, create, change, copy, check against the stock, consume, add what
+  is missing to a shopping list
+- **Chores, tasks, batteries, equipment**: what is due, marking it done, and changing it
 - **Workflows**: preview, confirm, apply, for flows that start from a receipt, a photo or a chat
   message ([Workflows](./docs/workflows.md))
 - **Everything else in Grocy**: generic access to its entities, userfields, files, calendar and
   print actions
 
-All of it is available twice, from one implementation: as about 100 MCP tools, and as the `grocy`
+All of it is available twice, from one implementation: as about 120 MCP tools, and as the `grocy`
 command with a `--json` mode for scripts. Each tool has a command of the same name and parameters:
 `stock_add` is `grocy stock add`, `shopping_list_view` is `grocy shopping-list view`. A file is a
 path on the command line, and an option given several times is the singular of the tool's list
@@ -154,16 +155,18 @@ name with a port, scheme or path stops the server at start.
 > authenticates its callers, such as a reverse proxy, sits in front.
 
 All tools are offered unless `--toolsets` (or `GROCY_MCP_TOOLSETS`) names the sets to offer,
-comma-separated, for a client that copes badly with about 100 tools. There is one set per command
+comma-separated, for a client that copes badly with about 120 tools. There is one set per command
 group: `stock`, `product`, `location`, `shopping-list`, `recipe`, `meal-plan`, `chore`, `task`,
 `battery`, `equipment`, `calendar`, `file`, `print`, `catalog`, `workflow` and `entity` (the
 generic entity tools and userfields). A set also brings the tools of other groups that work on it:
 `stock` the product and location tools and the stock workflows, `shopping-list` what adds a recipe
-or the meal plan to it and the shopping workflows, `meal-plan` its workflow, and these three and
-`task` the tool `catalog_list`, which gives the IDs of stores, shopping lists, meal plan sections
-and task categories. System information, the list of users and the discover tools are always on. A
-kitchen agent might take `--toolsets stock,shopping-list,recipe,meal-plan`. An unknown name stops
-the server at start.
+or the meal plan to it and the shopping workflows, and `meal-plan` its workflow. These three,
+`product` and `task` also bring `catalog_list`, which gives the IDs of stores, units, shopping
+lists, meal plan sections and task categories; `stock` and `product` bring `catalog_create`, for
+the stores and unit conversions a product needs, and with `recipe` and `equipment` `file_upload`,
+for pictures and manuals. System information, the list of users and the discover tools are always
+on. A kitchen agent might take `--toolsets stock,shopping-list,recipe,meal-plan`. An unknown name
+stops the server at start.
 
 Each tool tells clients what it does to Grocy through the MCP tool annotations: `readOnlyHint` on
 the tools that only read (the lists, details, views, previews and discover tools), and
@@ -172,6 +175,11 @@ the tools that only read (the lists, details, views, previews and discover tools
 or approves tools by these hints can let the read-only ones run without asking. Claude Code
 approves MCP tools through its permission rules, such as `mcp__grocy__stock_overview` for one tool
 or `mcp__grocy` for all, named after the server's name in its MCP configuration.
+
+Everyday changes have tools of their own, which reach one kind of record and check what they are
+given. `entity_create`, `entity_update`, `entity_delete` and `entity_set_userfields` reach every
+record in Grocy, with few checks: keep them behind a question to a person, or leave them out with
+`--toolsets`.
 
 [Usage examples](./docs/usage.md) shows how an agent chains the tools for everyday tasks.
 

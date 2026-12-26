@@ -27,8 +27,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chore_execute` can `skip` the next date of a chore without marking it as done. Grocy takes the
   chore's product from stock for a skipped date too
 - `location_update` changes a storage location
-- Chores, locations and batteries can be retired with `active` of `chore_update`,
-  `location_update` and `battery_update`, which keeps their history; deleting one loses it
+- Chores, locations, batteries and products can be retired with `active` of `chore_update`,
+  `location_update`, `battery_update` and `product_update`, which keeps their history; deleting one
+  loses it
+- `product_update` changes a product's settings, userfields and picture, and `product_create` takes
+  a description, store, consume location and parent product. A unit that Grocy cannot convert to
+  the stock unit is refused, as Grocy would take 1 for 1
+- `product_add_barcode` and `product_remove_barcode`
+- `recipe_delete` deletes a recipe that no other one includes, and says which planned meals went
+  with it
+- `recipe_set_included` includes a recipe in another one, and `recipe_update_ingredient` changes an
+  ingredient. `recipe_add_ingredient` takes the same settings: note, group, a text in place of the
+  amount, and how the stock is checked
+- `recipe_update` sets the product a recipe makes, its picture and whether shopping lists count for
+  it
+- `equipment_update` sets the manual
+- `meal_plan_add` plans a product, and `meal_plan_update` changes its amount
 
 ### Changed
 
@@ -54,8 +68,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chore_undo` says when the chore is due then, as Grocy keeps the later date of a weekly chore
 - `location_list` marks the locations that are inactive
 - `task_create`, `chore_create`, `location_create`, `battery_create` and `battery_update` refuse a
-  blank name, which Grocy would store, and drop spaces around a name
+  blank name, which Grocy would store, and drop spaces around a name. So do `recipe_create`,
+  `recipe_create_by_name`, `equipment_create` and `equipment_update`
 - `battery_details` says when a battery is retired
+- `recipe_details` shows the recipes that are included, the product a recipe makes, its picture and
+  the group and stock settings of each ingredient. `product_details` shows the picture, and
+  `meal_plan_list` the amount of a planned product
+- The descriptions of `entity_create`, `entity_update` and `entity_delete` say what they are for and
+  what they do not check
+- The toolset `product` also offers `catalog_list` and `catalog_create`, for stores and unit
+  conversions, and so does `stock`. These two, `recipe` and `equipment` offer `file_upload`
+- `recipe_add_ingredient` and `meal_plan_add` refuse a recipe ID that does not exist, for which
+  Grocy stored the record all the same
+- `meal_plan_add` refuses a `type` that does not fit what is planned
 
 ### Fixed
 

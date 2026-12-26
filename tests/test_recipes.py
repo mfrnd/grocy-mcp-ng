@@ -14,14 +14,23 @@ from grocy_mcp.core.recipes import (
     recipe_copy,
     recipe_create,
     recipe_create_by_name,
+    recipe_delete,
     recipe_details,
     recipe_fulfillment,
     recipe_fulfillment_data,
     recipe_list,
     recipe_remove_ingredient,
+    recipe_set_included,
     recipe_update,
+    recipe_update_ingredient,
 )
-from grocy_mcp.exceptions import GrocyResolveError, GrocyServerError, GrocyValidationError
+from grocy_mcp.core.resolve import best_match
+from grocy_mcp.exceptions import (
+    GrocyNotFoundError,
+    GrocyResolveError,
+    GrocyServerError,
+    GrocyValidationError,
+)
 from tests.shopping_fakes import (
     EGGS,
     FLOUR,
@@ -482,16 +491,19 @@ async def test_recipe_list_shows_a_short_plain_description(mock_client):
     assert len(line) < 130
 
 
-async def test_recipe_details_shows_units_servings_and_positions(mock_client):
+async def test_recipe_details_shows_what_is_set_in_the_recipe(mock_client):
     mock_client.get_recipe.return_value = {
         "id": 1,
         "name": "Pancakes",
         "base_servings": 4,
         "desired_servings": 2,
         "description": "<p>Mix.</p><p>Fry.</p>",
+        "product_id": 3,
+        "not_check_shoppinglist": 1,
+        "picture_file_name": "pancakes.jpg",
     }
-    mock_client.get_objects.side_effect = [
-        [
+    rows = {
+        "recipes_pos": [
             {"id": 7, "recipe_id": 1, "product_id": 1, "amount": 200, "qu_id": 3, "note": "sifted"},
             {
                 "id": 8,
@@ -500,25 +512,54 @@ async def test_recipe_details_shows_units_servings_and_positions(mock_client):
                 "amount": 1,
                 "qu_id": 4,
                 "only_check_single_unit_in_stock": 1,
+                "round_up": 1,
+            },
+            {
+                "id": 9,
+                "recipe_id": 1,
+                "product_id": 1,
+                "amount": 5,
+                "ingredient_group": "Dough",
+                "variable_amount": "to taste",
+                "not_check_stock_fulfillment": 1,
             },
         ],
-        [{"id": 1, "name": "Flour", "qu_id_stock": 2}, {"id": 3, "name": "Salt", "qu_id_stock": 2}],
-        [{"id": 2, "name": "g"}, {"id": 3, "name": "cup"}, {"id": 4, "name": "pinch"}],
-    ]
+        "products": [
+            {"id": 1, "name": "Flour", "qu_id_stock": 2},
+            {"id": 3, "name": "Salt", "qu_id_stock": 2},
+        ],
+        "quantity_units": [
+            {"id": 2, "name": "g"},
+            {"id": 3, "name": "cup"},
+            {"id": 4, "name": "pinch"},
+        ],
+        "recipes_nestings": [{"includes_recipe_id": 2, "servings": 0.5}],
+    }
+    mock_client.get_objects.side_effect = lambda entity, query=None: rows[entity]
     with patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1):
         result = await recipe_details(mock_client, "Pancakes")
     assert result.splitlines() == [
         "Recipe: Pancakes",
         "  Base servings: 4 (the amounts below are for these)",
         "  Desired servings: 2 (what is consumed, checked and put on a list)",
+        "  Makes: 'Salt' (ID 3), 1 g to stock per serving consumed",
+        "  What is on a shopping list already does not count for it",
+        "  Picture: pancakes.jpg",
+        "  Includes, with their own ingredients:",
+        "    - 0.5 serving(s) of 'Omelette' (ID 2)",
         "  Ingredients:",
         "    - Flour: 200 g (sifted) [position 7]",
-        "    - Salt: 1 pinch [position 8]",
+        (
+            "    - Salt: 1 pinch [position 8, only checked for some in stock, "
+            "rounded up to a whole amount]"
+        ),
+        "    - Flour: to taste [position 9, group Dough, counted as 5 g, stock not checked]",
         "  Description:",
         "Mix.",
         "Fry.",
     ]
     mock_client.get_objects.assert_any_await("recipes_pos", "recipe_id=1")
+    mock_client.get_objects.assert_any_await("recipes_nestings", "recipe_id=1")
 
 
 async def test_recipe_create_by_name(mock_client):
@@ -613,6 +654,7 @@ async def test_recipe_add_ingredient(mock_client):
         patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1),
         patch("grocy_mcp.core.recipes.resolve_product", return_value=5),
     ):
+        mock_client.get_object.return_value = {"id": 5, "name": "Flour"}
         result = await recipe_add_ingredient(mock_client, "Pancakes", "Flour", 2.0)
     mock_client.create_object.assert_called_once_with(
         "recipes_pos", {"recipe_id": 1, "product_id": 5, "amount": 2.0}
@@ -862,3 +904,118 @@ async def test_recipe_copy_counts_a_rename_that_was_saved_although_its_reply_was
     mock_client.get_recipe.return_value = {"id": 9, "name": "Waffles"}
 
     assert "'Waffles' (ID 9)" in await recipe_copy(mock_client, "Pancakes", "Waffles")
+
+
+async def test_recipe_update_sets_and_empties_what_the_recipe_makes(mock_client):
+    mock_client.get_object.return_value = {"id": 3, "name": "Bread"}
+    result = await recipe_update(
+        mock_client, "1", product="3", not_check_shoppinglist=False, clear=["picture_file_name"]
+    )
+    mock_client.update_object.assert_awaited_once_with(
+        "recipes", 1, {"product_id": 3, "not_check_shoppinglist": 0, "picture_file_name": None}
+    )
+    assert result == (
+        "Recipe '1' updated: product 'Bread', not_check_shoppinglist no, picture_file_name cleared."
+    )
+
+
+@pytest.mark.parametrize("why", [{"no_own_stock": 1}, {"active": 0}])
+async def test_recipe_update_refuses_a_product_that_can_have_no_stock(mock_client, why):
+    mock_client.get_object.return_value = {"id": 3, "name": "Bread", **why}
+    with pytest.raises(GrocyValidationError, match="no stock of its own|is retired"):
+        await recipe_update(mock_client, "1", product="3")
+    mock_client.update_object.assert_not_called()
+
+
+async def test_recipe_delete_refuses_a_recipe_that_another_includes(mock_client):
+    # 90 is a recipe Grocy made for a planned meal, which get_named_objects leaves out
+    mock_client.get_objects.return_value = [{"recipe_id": 90}, {"recipe_id": 2}]
+    with pytest.raises(GrocyValidationError, match="'Pancakes' is included in 'Omelette'. "):
+        await recipe_delete(mock_client, "1")
+    with pytest.raises(GrocyNotFoundError, match="No recipe has the ID 90"):
+        await recipe_delete(mock_client, "90")
+    # a deletion takes no guess
+    with best_match(print), pytest.raises(GrocyResolveError, match="Closest: Pancakes"):
+        await recipe_delete(mock_client, "Pancake")
+    mock_client.delete_object.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("rows", "servings", "called"),
+    [
+        ([], 2, ("create_object", {"recipe_id": 1, "includes_recipe_id": 2, "servings": 2})),
+        ([{"id": 5}], 2, ("update_object", 5, {"servings": 2})),
+        ([{"id": 5}], 0, ("delete_object", 5)),
+        ([], 0, None),
+    ],
+)
+async def test_recipe_set_included(mock_client, rows, servings, called):
+    mock_client.get_objects.return_value = rows
+    await recipe_set_included(mock_client, "Pancakes", "Omelette", servings)
+    for method in ("create_object", "update_object", "delete_object"):
+        if called and called[0] == method:
+            getattr(mock_client, method).assert_awaited_once_with("recipes_nestings", *called[1:])
+        else:
+            getattr(mock_client, method).assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "sent"),
+    [
+        ({"amount": 0.5, "clear": ["note"]}, {"amount": 0.5, "note": None}),
+        # the unit of the ingredient has to fit the product
+        ({"product": "3"}, {"product_id": 3, "qu_id": 6}),
+        (
+            {"only_check_single_unit_in_stock": False},
+            {"only_check_single_unit_in_stock": 0, "qu_id": 6},
+        ),
+        ({"only_check_single_unit_in_stock": True}, {"only_check_single_unit_in_stock": 1}),
+        ({"not_check_stock_fulfillment": True}, {"not_check_stock_fulfillment": 1}),
+    ],
+)
+async def test_recipe_update_ingredient(mock_client, kwargs, sent):
+    async def get_object(entity, obj_id):
+        return {
+            "recipes_pos": {"id": 7, "product_id": 1, "only_check_single_unit_in_stock": 1},
+            "products": {"id": obj_id, "name": "Bread", "qu_id_stock": 6},
+        }[entity]
+
+    mock_client.get_object.side_effect = get_object
+    await recipe_update_ingredient(mock_client, 7, **kwargs)
+    mock_client.update_object.assert_awaited_once_with("recipes_pos", 7, sent)
+
+
+async def test_an_ingredient_keeps_its_amount_when_only_some_is_checked(mock_client):
+    # until then Grocy took the amount in the stock unit, whatever the ingredient's own unit
+    rows = {
+        "recipes_pos": {"id": 7, "product_id": 1, "qu_id": 9, "amount": 300},
+        "products": {"id": 1, "name": "Flour", "qu_id_stock": 6},
+    }
+    mock_client.get_object.side_effect = lambda entity, obj_id: rows[entity]
+    await recipe_update_ingredient(mock_client, 7, only_check_single_unit_in_stock=True)
+    mock_client.update_object.assert_awaited_once_with(
+        "recipes_pos", 7, {"only_check_single_unit_in_stock": 1, "qu_id": 6}
+    )
+
+
+async def test_nothing_is_added_to_a_recipe_that_does_not_exist(mock_client):
+    with pytest.raises(GrocyNotFoundError, match="No recipe has the ID 9999"):
+        await recipe_add_ingredient(mock_client, "9999", "2")
+    mock_client.get_object.side_effect = GrocyNotFoundError("Object not found")
+    with pytest.raises(GrocyNotFoundError, match="Object not found"):
+        await recipe_add_ingredient(mock_client, "1", "9999")
+    mock_client.create_object.assert_not_called()
+
+
+async def test_a_recipe_has_a_name(mock_client):
+    for create in (recipe_create, recipe_create_by_name):
+        with pytest.raises(GrocyValidationError, match="name must not be blank"):
+            await create(mock_client, " ")
+    mock_client.create_object.assert_not_called()
+
+
+@pytest.mark.parametrize("amount", [-1, float("nan")])
+async def test_an_ingredient_has_a_real_amount(mock_client, amount):
+    with pytest.raises(GrocyValidationError, match="amount must be 0 or more"):
+        await recipe_add_ingredient(mock_client, "1", "2", amount)
+    mock_client.create_object.assert_not_called()

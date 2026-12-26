@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import unicodedata
 
 from grocy_mcp.client import NO_AUTO_LIST, GrocyClient
@@ -32,15 +33,20 @@ from grocy_mcp.core.shopping_needs import (
 )
 from grocy_mcp.core.stock import require_own_stock
 from grocy_mcp.core.utils import (
+    changes_text,
     format_amount,
     id_as_text,
+    is_reference_set,
     is_truthy_value,
     newest_id,
+    require_clearable,
+    require_name,
     tidy_amount,
 )
 from grocy_mcp.exceptions import (
     GrocyAuthError,
     GrocyError,
+    GrocyNotFoundError,
     GrocyResolveError,
     GrocyServerError,
     GrocyValidationError,
@@ -130,6 +136,24 @@ async def recipe_details(
     ):
         servings = "not set" if r.get(field) in (None, "") else format_amount(r[field])
         lines.append(f"  {label}: {servings} ({meaning})")
+    if is_reference_set(r.get("product_id")):
+        made = products.get(int(r["product_id"])) or {}
+        lines.append(
+            f"  Makes: '{made.get('name', '?')}' (ID {r['product_id']}), 1 "
+            f"{units.get(made.get('qu_id_stock'), '')} to stock per serving consumed"
+        )
+    if is_truthy_value(r.get("not_check_shoppinglist")):
+        lines.append("  What is on a shopping list already does not count for it")
+    if r.get("picture_file_name"):
+        lines.append(f"  Picture: {r['picture_file_name']}")
+    if included := await client.get_objects("recipes_nestings", f"recipe_id={recipe_id}"):
+        names = {row["id"]: row.get("name") for row in await client.get_named_objects("recipes")}
+        lines.append("  Includes, with their own ingredients:")
+        lines += [
+            f"    - {format_amount(row.get('servings') or 1)} serving(s) of "
+            f"'{names.get(row['includes_recipe_id'], '?')}' (ID {row['includes_recipe_id']})"
+            for row in included
+        ]
 
     if recipe_positions:
         lines.append("  Ingredients:")
@@ -145,7 +169,18 @@ async def recipe_details(
                 or f"{format_amount(pos.get('amount') or 0)} {unit}".rstrip()
             )
             note = f" ({pos['note']})" if pos.get("note") else ""
-            lines.append(f"    - {name}: {amount}{note} [position {pos.get('id', '?')}]")
+            about = [f"position {pos.get('id', '?')}"]
+            if pos.get("ingredient_group"):
+                about.append(f"group {pos['ingredient_group']}")
+            if pos.get("variable_amount"):
+                about.append(f"counted as {format_amount(pos.get('amount') or 0)} {unit}".rstrip())
+            if is_truthy_value(own_unit):
+                about.append("only checked for some in stock")
+            if is_truthy_value(pos.get("round_up")):
+                about.append("rounded up to a whole amount")
+            if is_truthy_value(pos.get("not_check_stock_fulfillment")):
+                about.append("stock not checked")
+            lines.append(f"    - {name}: {amount}{note} [{', '.join(about)}]")
     else:
         lines.append("  Ingredients: none listed")
 
@@ -563,6 +598,7 @@ async def recipe_create(
     An ingredient Grocy refuses does not keep the others out; the error names it and says that
     the recipe exists.
     """
+    name = require_name(name)
     recipe_data: dict = {"name": name, **_servings_fields(base_servings=base_servings)}
     if description:
         recipe_data["description"] = await in_converter_thread(
@@ -657,6 +693,7 @@ async def recipe_create_by_name(
             + "; ".join(unresolved)
         )
 
+    name = require_name(name)
     recipe_data: dict = {"name": name, **_servings_fields(base_servings=base_servings)}
     if description:
         recipe_data["description"] = await in_converter_thread(
@@ -788,6 +825,15 @@ async def _round_up(client: GrocyClient, copy_id: int, originals: list[dict]) ->
         await client.update_object("recipes_pos", match["id"], {"round_up": 1})
 
 
+# What `recipe_update` and `recipe_update_ingredient` can empty, with Grocy's name of the field
+_CLEARABLE = {
+    "description": "description",
+    "product": "product_id",
+    "picture_file_name": "picture_file_name",
+}
+_CLEARABLE_OF_INGREDIENT = ("note", "ingredient_group", "variable_amount")
+
+
 async def recipe_update(
     client: GrocyClient,
     recipe: str,
@@ -796,18 +842,143 @@ async def recipe_update(
     description_format: DescriptionFormat = "html",
     desired_servings: float | None = None,
     base_servings: float | None = None,
+    product: str | None = None,
+    picture_file_name: str | None = None,
+    not_check_shoppinglist: bool | None = None,
+    clear: list[str] | None = None,
 ) -> str:
-    """Update the fields given of a recipe, the description given in `description_format`."""
+    """Change the fields given of a recipe, and empty those named in `clear`.
+
+    The description is given in `description_format`; `product` is the one the recipe makes.
+    """
+    given = {
+        "description": description,
+        "product": product,
+        "picture_file_name": picture_file_name,
+    }
+    cleared = require_clearable(clear, _CLEARABLE, given)
     data = _servings_fields(desired_servings=desired_servings, base_servings=base_servings)
+    changes: dict[str, object] = {field: format_amount(value) for field, value in data.items()}
+    data |= {_CLEARABLE[field]: None for field in cleared}
     recipe_id = await resolve_recipe(client, recipe)
     if name is not None:
-        data["name"] = name
+        data["name"] = require_name(name)
+        changes["name"] = f"'{data['name']}'"
     if description is not None:
         data["description"] = await in_converter_thread(
             description_to_grocy, description, description_format
         )
+        changes["description"] = None
+    if product is not None:
+        made = await client.get_object("products", await resolve_product(client, product))
+        require_own_stock(made)
+        if not is_truthy_value(made.get("active", 1)):
+            raise GrocyValidationError(
+                f"'{made['name']}' is retired, and Grocy would refuse to add it to stock."
+            )
+        data["product_id"] = made["id"]
+        changes["product"] = f"'{made['name']}'"
+    if picture_file_name is not None:
+        data["picture_file_name"] = picture_file_name
+        changes["picture_file_name"] = f"'{picture_file_name}'"
+    if not_check_shoppinglist is not None:
+        data["not_check_shoppinglist"] = int(not_check_shoppinglist)
+        changes["not_check_shoppinglist"] = "yes" if not_check_shoppinglist else "no"
     await client.update_object("recipes", recipe_id, data)
-    return f"Recipe '{recipe}' updated."
+    return f"Recipe '{recipe}' updated: {changes_text(changes, cleared)}."
+
+
+async def _recipe_names(client: GrocyClient) -> dict[int, str]:
+    """The names of the recipes by ID, without those Grocy makes for planned meals."""
+    return {row["id"]: row["name"] for row in await client.get_named_objects("recipes")}
+
+
+async def _known_recipe(
+    client: GrocyClient, names: dict[int, str], recipe: str, exact_only: bool = False
+) -> int:
+    """The ID of a recipe that is one of `names`."""
+    recipe_id = await resolve_recipe(client, recipe, exact_only=exact_only)
+    if recipe_id not in names:
+        raise GrocyNotFoundError(f"No recipe has the ID {recipe_id}; recipe_list lists them.")
+    return recipe_id
+
+
+async def recipe_delete(client: GrocyClient, recipe: str) -> str:
+    """Delete a recipe, and with it the meals planned with it. `--best-match` does not apply.
+
+    Raises:
+        GrocyValidationError: Another recipe includes it, whose ingredients would change.
+    """
+    names = await _recipe_names(client)
+    recipe_id = await _known_recipe(client, names, recipe, exact_only=True)
+    # Grocy includes a planned recipe in internal ones, which go with the meal plan entries
+    nestings = await client.get_objects("recipes_nestings", f"includes_recipe_id={recipe_id}")
+    if including := [f"'{names[n['recipe_id']]}'" for n in nestings if n["recipe_id"] in names]:
+        raise GrocyValidationError(
+            f"'{names[recipe_id]}' is included in {', '.join(including)}. Take it out there with "
+            "recipe_set_included and servings 0 first."
+        )
+    meals = await client.get_objects("meal_plan", f"recipe_id={recipe_id}")
+    await client.delete_object("recipes", recipe_id)
+    result = f"Recipe '{names[recipe_id]}' (ID {recipe_id}) deleted."
+    if meals:
+        days = ", ".join(sorted(str(meal.get("day")) for meal in meals))
+        entries = "entry" if len(meals) == 1 else "entries"
+        result += f" {len(meals)} meal plan {entries} went with it: {days}."
+    return result
+
+
+async def recipe_set_included(
+    client: GrocyClient, recipe: str, included_recipe: str, servings: float = 1.0
+) -> str:
+    """Include so many servings of one recipe in another; 0 servings take it out."""
+    if not (math.isfinite(servings) and servings >= 0):
+        raise GrocyValidationError("servings must be 0 or more.")
+    names = await _recipe_names(client)
+    outer = await _known_recipe(client, names, recipe)
+    inner = await _known_recipe(client, names, included_recipe)
+    rows = await client.get_objects(
+        "recipes_nestings", [f"recipe_id={outer}", f"includes_recipe_id={inner}"]
+    )
+    if not servings:
+        for row in rows:
+            await client.delete_object("recipes_nestings", row["id"])
+        return f"Recipe '{names[outer]}' no longer includes '{names[inner]}'."
+    if rows:
+        await client.update_object("recipes_nestings", rows[0]["id"], {"servings": servings})
+    else:
+        data = {"recipe_id": outer, "includes_recipe_id": inner, "servings": servings}
+        await client.create_object("recipes_nestings", data)
+    return (
+        f"Recipe '{names[outer]}' includes {format_amount(servings)} serving(s) of "
+        f"'{names[inner]}'."
+    )
+
+
+def _ingredient_fields(
+    amount: float | None,
+    note: str | None,
+    ingredient_group: str | None,
+    variable_amount: str | None,
+    only_check_single_unit_in_stock: bool | None,
+    not_check_stock_fulfillment: bool | None,
+) -> dict[str, object]:
+    """The fields given of an ingredient."""
+    if amount is not None and not (math.isfinite(amount) and amount >= 0):
+        raise GrocyValidationError("amount must be 0 or more.")
+    given = {
+        "amount": amount,
+        "note": note,
+        "ingredient_group": ingredient_group,
+        "variable_amount": variable_amount,
+        "only_check_single_unit_in_stock": only_check_single_unit_in_stock,
+        "not_check_stock_fulfillment": not_check_stock_fulfillment,
+    }
+    return {
+        field: int(value) if isinstance(value, bool) else value
+        for field, value in given.items()
+        if value is not None
+    }
 
 
 async def recipe_add_ingredient(
@@ -815,13 +986,83 @@ async def recipe_add_ingredient(
     recipe: str,
     product: str,
     amount: float = 1.0,
+    note: str | None = None,
+    ingredient_group: str | None = None,
+    variable_amount: str | None = None,
+    only_check_single_unit_in_stock: bool = False,
+    not_check_stock_fulfillment: bool = False,
 ) -> str:
     """Add an ingredient to an existing recipe by product name."""
-    recipe_id = await resolve_recipe(client, recipe)
-    product_id = await resolve_product(client, product)
-    pos_data = {"recipe_id": recipe_id, "product_id": product_id, "amount": amount}
+    fields = _ingredient_fields(
+        amount,
+        note,
+        ingredient_group,
+        variable_amount,
+        only_check_single_unit_in_stock or None,
+        not_check_stock_fulfillment or None,
+    )
+    recipe_id = await _known_recipe(client, await _recipe_names(client), recipe)
+    used = await client.get_object("products", await resolve_product(client, product))
+    pos_data = {"recipe_id": recipe_id, "product_id": used["id"], **fields}
     pos_id = await client.create_object("recipes_pos", pos_data)
-    return f"Added '{product}' (amount {amount}) to recipe '{recipe}' (position ID {pos_id})."
+    return (
+        f"Added '{product}' (amount {format_amount(amount)}) to recipe '{recipe}' "
+        f"(position ID {pos_id})."
+    )
+
+
+async def recipe_update_ingredient(
+    client: GrocyClient,
+    position_id: int,
+    amount: float | None = None,
+    product: str | None = None,
+    note: str | None = None,
+    ingredient_group: str | None = None,
+    variable_amount: str | None = None,
+    only_check_single_unit_in_stock: bool | None = None,
+    not_check_stock_fulfillment: bool | None = None,
+    clear: list[str] | None = None,
+) -> str:
+    """Change the fields given of an ingredient, and empty those named in `clear`.
+
+    An ingredient has a unit of its own, which Grocy checks against the product only when the
+    ingredient is new. Its amount is in that unit if only some has to be in stock, and in the
+    stock unit otherwise, whatever its own unit is. So another product, and a change of that
+    setting, bring the stock unit with them; the number stays unless `amount` is given.
+    """
+    given = {"note": note, "ingredient_group": ingredient_group, "variable_amount": variable_amount}
+    cleared = require_clearable(clear, _CLEARABLE_OF_INGREDIENT, given)
+    data = _ingredient_fields(
+        amount,
+        note,
+        ingredient_group,
+        variable_amount,
+        only_check_single_unit_in_stock,
+        not_check_stock_fulfillment,
+    )
+    changes = {
+        field: ("yes" if value else "no") if "check" in field else value
+        for field, value in data.items()
+        if field != "amount"
+    }
+    if amount is not None:
+        changes = {"amount": format_amount(amount), **changes}
+    data |= dict.fromkeys(cleared)
+    current = await client.get_object("recipes_pos", position_id)
+    used = None
+    if product is not None:
+        used = await client.get_object("products", await resolve_product(client, product))
+        data["product_id"] = used["id"]
+        changes["product"] = f"'{used['name']}'"
+    elif only_check_single_unit_in_stock not in (
+        None,
+        is_truthy_value(current.get("only_check_single_unit_in_stock")),
+    ):
+        used = await client.get_object("products", current["product_id"])
+    if used is not None:
+        data["qu_id"] = used["qu_id_stock"]
+    await client.update_object("recipes_pos", position_id, data)
+    return f"Recipe ingredient (position {position_id}) updated: {changes_text(changes, cleared)}."
 
 
 async def recipe_remove_ingredient(client: GrocyClient, position_id: int) -> str:

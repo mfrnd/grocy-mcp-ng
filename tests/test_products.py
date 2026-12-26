@@ -8,8 +8,19 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from grocy_mcp.core.products import product_list_data
-from grocy_mcp.exceptions import GrocyResolveError, GrocyValidationError
+from grocy_mcp.core.products import (
+    product_add_barcode,
+    product_create_data,
+    product_list_data,
+    product_remove_barcode,
+    product_update,
+)
+from grocy_mcp.exceptions import (
+    GrocyNotFoundError,
+    GrocyResolveError,
+    GrocyServerError,
+    GrocyValidationError,
+)
 
 
 @pytest.fixture
@@ -302,7 +313,7 @@ async def test_product_create_keeps_the_new_id_when_the_userfield_request_fails(
         create_client, "Butter", "Pack", "Fridge", userfields={"ai_notes": "x"}
     )
     assert result["created"] is True and result["product_id"] == 77
-    assert "77" in result["warning"] and "entity_set_userfields" in result["warning"]
+    assert "77" in result["warning"] and "product_update" in result["warning"]
     assert "userfields_set" not in result
 
 
@@ -960,6 +971,7 @@ async def test_product_details_of_a_child_names_its_parent_barcodes_and_conversi
         qu_id_price=3,
         default_best_before_days_after_freezing=90,
         should_not_be_frozen=1,
+        picture_file_name="flour.jpg",
     )
     client = _details_client(
         child,
@@ -989,6 +1001,7 @@ async def test_product_details_of_a_child_names_its_parent_barcodes_and_conversi
         result = await product_details(client, "Flour, wheat")
     assert _field(result, "Product group") == "[1] Baking"
     assert _field(result, "Parent product") == "[22] Flour"
+    assert _field(result, "Picture") == "flour.jpg"
     assert _field(result, "Default store") == "none"
     assert _field(result, "Units") == "stock gram, purchase Pack, consume gram, price Pack"
     # stock added without a date is due today with 0 base days
@@ -1217,3 +1230,179 @@ async def test_product_barcode_lookup_refuses_a_barcode_grocy_cannot_take(grocy,
     with pytest.raises(GrocyValidationError):
         await product_barcode_lookup_data(grocy, barcode)
     assert not mock_api.calls
+
+
+@pytest.fixture
+def milk_client():
+    """Milk (ID 1), kept in pieces; a pack is 6 pieces, and for a box there is no conversion."""
+    client = AsyncMock()
+    units = [{"id": 2, "name": "Piece"}, {"id": 3, "name": "Pack"}, {"id": 4, "name": "Box"}]
+    rows = {
+        "quantity_units": units,
+        "locations": [{"id": 2, "name": "Fridge"}],
+        "shopping_locations": [{"id": 8, "name": "Market"}],
+        "product_groups": [{"id": 9, "name": "Dairy"}],
+        "quantity_unit_conversions_resolved": [{"from_qu_id": 3, "to_qu_id": 2, "factor": 6}],
+        "product_barcodes": [
+            {"id": 5, "barcode": "400123", "product_id": 1},
+            {"id": 6, "barcode": "abc-1 ", "product_id": 1},
+            {"id": 7, "barcode": "ABC-1", "product_id": 1},
+        ],
+        "stock": [],
+    }
+
+    async def get_objects(entity, query=None):
+        return rows[entity]
+
+    async def get_object(entity, obj_id):
+        if entity == "quantity_units":
+            return units[obj_id - 2]
+        parent = {"parent_product_id": 7} if obj_id == 8 else {}
+        name = "Milk" if obj_id == 1 else "Drinks"
+        return {"id": obj_id, "name": name, "qu_id_stock": 2, **parent}
+
+    client.rows = rows
+    client.get_objects.side_effect = get_objects
+    client.get_object.side_effect = get_object
+    return client
+
+
+async def test_product_update_sends_only_what_is_given(milk_client):
+    result = await product_update(
+        milk_client,
+        "1",
+        name=" Milk,  whole ",
+        purchase_unit="pack",
+        store="Market",
+        default_best_before_days=-1,
+        due_type="expiration",
+        parent_product="7",
+        active=False,
+        clear=["product_group"],
+    )
+    milk_client.update_object.assert_awaited_once_with(
+        "products",
+        1,
+        {
+            "product_group_id": None,
+            "name": "Milk, whole",
+            "default_best_before_days": -1,
+            "due_type": 2,
+            "shopping_location_id": 8,
+            "qu_id_purchase": 3,
+            "parent_product_id": 7,
+            "active": 0,
+        },
+    )
+    milk_client.update_userfields.assert_not_called()
+    assert result.startswith("Product 'Milk' (ID 1) updated: name 'Milk, whole', ")
+    assert result.endswith("active no, product_group cleared.")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        (
+            {"purchase_unit": "Box"},
+            r'no conversion from Box to Piece.*"from_qu_id": 4, "to_qu_id": 2',
+        ),
+        ({"parent_product": "1"}, "its own parent"),
+        ({"parent_product": "8"}, "has a parent product itself"),
+        ({"default_best_before_days_after_open": -1}, "must be at least 0"),
+        ({"min_stock_amount": float("inf")}, "min_stock_amount must be a finite number"),
+        ({"due_type": "2"}, "due_type must be one of: best-before, expiration"),
+        ({"name": "  "}, "name must not be blank"),
+        ({"clear": ["location"]}, "clear cannot empty location"),
+        ({"userfields": {"a": [1]}}, "userfield 'a' must be text"),
+        ({"active": False}, "'Milk' still has 1.5 in stock"),
+    ],
+)
+async def test_product_update_refuses_what_grocy_would_get_wrong(milk_client, kwargs, message):
+    milk_client.rows["stock"] = [{"amount": 1}, {"amount": 0.5}]
+    with pytest.raises(GrocyValidationError, match=message):
+        await product_update(milk_client, "1", **kwargs)
+    milk_client.update_object.assert_not_called()
+    milk_client.update_userfields.assert_not_called()
+
+
+async def test_product_update_says_what_was_saved_when_only_the_userfields_fail(milk_client):
+    milk_client.update_userfields.side_effect = GrocyServerError("boom")
+    with pytest.raises(GrocyValidationError, match="updated: min_stock_amount 2. But the userf"):
+        await product_update(milk_client, "1", min_stock_amount=2, userfields={"organic": 1})
+    milk_client.update_object.assert_awaited_once()
+
+    milk_client.update_object.reset_mock()
+    with pytest.raises(GrocyServerError, match="boom"):
+        await product_update(milk_client, "1", userfields={"organic": 1})
+    milk_client.update_object.assert_not_called()
+
+
+async def test_product_add_barcode(milk_client):
+    result = await product_add_barcode(
+        milk_client, "1", " 400999 ", amount=1, unit="Pack", store="Market"
+    )
+    milk_client.create_object.assert_awaited_once_with(
+        "product_barcodes",
+        {
+            "product_id": 1,
+            "barcode": "400999",
+            "amount": 1,
+            "qu_id": 3,
+            "shopping_location_id": 8,
+        },
+    )
+    assert result == "Barcode 400999 added to 'Milk' (ID 1)."
+
+
+@pytest.mark.parametrize(
+    ("barcode", "kwargs", "message"),
+    [
+        ("400123", {}, r"already belongs to 'Milk' \(ID 1\)"),
+        ("aBC-1", {}, r"Barcode abc-1\s+already belongs"),
+        ("01/2", {}, "would not find"),
+        ("grcy:p:7", {}, "would not find"),
+        ("..", {}, "would not find"),
+        (" ", {}, "must not be blank"),
+        ("400999", {"amount": 0}, "more than 0"),
+        ("400999", {"unit": "Pack"}, "unit needs amount"),
+        ("400999", {"amount": 1, "unit": "Box"}, "no conversion from Box"),
+    ],
+)
+async def test_product_add_barcode_refuses(milk_client, barcode, kwargs, message):
+    with pytest.raises(GrocyValidationError, match=message):
+        await product_add_barcode(milk_client, "1", barcode, **kwargs)
+    milk_client.create_object.assert_not_called()
+
+
+async def test_product_remove_barcode(milk_client):
+    result = await product_remove_barcode(milk_client, "400123")
+    milk_client.delete_object.assert_awaited_once_with("product_barcodes", 5)
+    assert result == "Barcode 400123 removed from 'Milk' (ID 1)."
+    with pytest.raises(GrocyNotFoundError, match="No product has the barcode 4001"):
+        await product_remove_barcode(milk_client, "4001")
+
+
+@pytest.mark.parametrize(("given", "removed"), [("ABC-1", 7), ("abc-1", 6), ("Abc-1", 6)])
+async def test_product_remove_barcode_takes_the_exact_one_first(milk_client, given, removed):
+    await product_remove_barcode(milk_client, given)
+    milk_client.delete_object.assert_awaited_once_with("product_barcodes", removed)
+
+
+async def test_product_create_takes_store_consume_location_and_parent_by_name(milk_client):
+    milk_client.rows["products"] = []
+    milk_client.get_named_objects.return_value = [{"id": 7, "name": "Drinks"}]
+    with pytest.raises(GrocyValidationError, match="has a parent product itself"):
+        await product_create_data(milk_client, "Oat drink", "Pack", "Fridge", parent_product="8")
+    result = await product_create_data(
+        milk_client,
+        "Oat drink",
+        "Pack",
+        "Fridge",
+        default_consume_location="fridge",
+        store="market",
+        parent_product="drinks",
+    )
+    assert result["created"]
+    sent = milk_client.create_object.await_args.args[1]
+    fields = ("default_consume_location_id", "shopping_location_id", "parent_product_id")
+    assert [sent[field] for field in fields] == [2, 8, 7]

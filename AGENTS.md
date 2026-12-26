@@ -92,15 +92,15 @@ read-only views before risky mutations in a new area; model interpretation (imag
 stays outside this repository.
 
 **Name resolution** (`core/resolve.py`): an ASCII-digit string is an ID; otherwise only an exact
-name resolves, compared after Unicode NFC, case folding and collapsing spaces. Any other name
-raises `GrocyResolveError` with the closest candidates, ranked as `discover_candidates` ranks
-them (exact, prefix, word start, substring, close spelling); no tool acts on a guess. The
-CLI's `--best-match` takes the one candidate that holds the name as whole words or is the name
-with a typo, and says so on stderr; a product merge, which cannot be undone, ignores it. An MCP
-parameter or workflow field that takes a name or ID is typed `NameOrId` (`core/utils.py`), so an ID
-sent as a JSON number counts as its digits. An MCP parameter that takes a JSON object or array is
-typed `JsonObject` or `JsonArray` (`mcp/server.py`), so it is taken as such or as a string of JSON.
-Areas Grocy covers that have no first-class tools are reached through the generic entity tools.
+name resolves, compared after Unicode NFC, case folding and collapsing spaces. Any other name raises
+`GrocyResolveError` with the closest candidates, ranked as `discover_candidates` ranks them (exact,
+prefix, word start, substring, close spelling); no tool acts on a guess. The CLI's `--best-match`
+takes the one candidate that holds the name as whole words or is the name with a typo, and says so
+on stderr; a product merge and `recipe_delete`, which cannot be undone, ignore it. An MCP parameter
+or workflow field that takes a name or ID is typed `NameOrId` (`core/utils.py`), so an ID sent as a
+JSON number counts as its digits. An MCP parameter that takes a JSON object or array is typed
+`JsonObject` or `JsonArray` (`mcp/server.py`), so it is taken as such or as a string of JSON. Areas
+Grocy covers that have no first-class tools are reached through the generic entity tools.
 
 **Config resolution order** (highest priority first):
 1. CLI arguments / function parameters

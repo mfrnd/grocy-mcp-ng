@@ -17,7 +17,7 @@ from grocy_mcp.core.meal_plan import (
     workflow_meal_plan_shopping_preview_data,
     workflow_meal_plan_shopping_preview_text,
 )
-from grocy_mcp.exceptions import GrocyValidationError
+from grocy_mcp.exceptions import GrocyNotFoundError, GrocyValidationError
 from tests.shopping_fakes import (
     EGGS,
     FLOUR,
@@ -96,7 +96,6 @@ async def test_meal_plan_add_recipe(servings, planned):
     assert result == (
         f"Meal plan entry added for 2026-04-07: recipe 'Pancakes' ({planned} servings) (ID 10)."
     )
-    assert client.get_recipe.called is (servings is None)
 
 
 @pytest.mark.parametrize(
@@ -575,3 +574,53 @@ async def test_a_one_step_write_that_stops_says_what_it_added_and_to_run_it_agai
     assert f"Already added: add 2 of product {EGGS} to list 1." in message
     assert message.endswith("Run it again: it counts what the lists hold now.")
     assert "preview" not in message and "send again" not in message
+
+
+async def test_meal_plan_add_and_update_a_product():
+    client = AsyncMock()
+    client.create_object.return_value = 9
+    client.get_object.return_value = {"id": 4, "name": "Yogurt", "qu_id_stock": 2}
+    result = await meal_plan_add(client, "2026-12-30", product="4", product_amount=1.5)
+    client.create_object.assert_awaited_once_with(
+        "meal_plan",
+        {
+            "day": "2026-12-30",
+            "type": "product",
+            "product_id": 4,
+            "product_amount": 1.5,
+            "product_qu_id": 2,
+        },
+    )
+    assert "product '4' (1.5 in its stock unit) (ID 9)" in result
+
+    client.get_object.return_value = {"type": "product"}
+    await meal_plan_update(client, 9, product_amount=2)
+    client.update_object.assert_awaited_once_with("meal_plan", 9, {"product_amount": 2})
+    client.get_object.return_value = {"type": "recipe"}
+    with pytest.raises(GrocyValidationError, match="only a planned product"):
+        await meal_plan_update(client, 9, product_amount=2)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"product": "4"},
+        {"product_amount": 1},
+        {"product": "4", "product_amount": 0},
+        {"product": "4", "product_amount": 1, "recipe": "1"},
+        {"note": "Eat out", "type": "product"},
+    ],
+)
+async def test_meal_plan_add_refuses_a_product_without_its_amount_or_with_a_recipe(kwargs):
+    client = AsyncMock()
+    with pytest.raises(GrocyValidationError):
+        await meal_plan_add(client, "2026-12-30", **kwargs)
+    client.create_object.assert_not_called()
+
+
+async def test_meal_plan_add_plans_no_recipe_that_does_not_exist():
+    client = AsyncMock()
+    client.get_recipe.side_effect = GrocyNotFoundError("Object not found")
+    with pytest.raises(GrocyNotFoundError):
+        await meal_plan_add(client, "2026-12-30", recipe="9999", servings=1)
+    client.create_object.assert_not_called()

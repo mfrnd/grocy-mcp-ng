@@ -105,11 +105,24 @@ entity does not have or one named after a word of SQL, such as `group`.
    language. The plugin sets the location and units in the reply; the plugins Grocy ships take
    Grocy's presets for a new product, or else the first location and unit, not data of the item
 4. `product_create("Pencil, HB", "Piece", "Office")` — create the product
-5. `entity_create("product_barcodes", '{"product_id": 51, "barcode": "4006381333931"}')` — add
-   the barcode to it, with the product ID from `product_create`'s reply
+5. `product_add_barcode("Pencil, HB", "4006381333931")` — add the barcode to it
 
 The lookup needs a plugin set as `STOCK_BARCODE_LOOKUP_PLUGIN` in Grocy's `config.php`, and a key
 whose user may edit master data.
+
+### "This product comes in packs of 6"
+
+1. `catalog_list("quantity_units")` — the IDs of the units, here 2 for "Piece" and 3 for "Pack"
+2. `catalog_create("quantity_unit_conversions", {"from_qu_id": 3, "to_qu_id": 2, "factor": 6,
+   "product_id": 12})` — 1 pack is 6 pieces, for this product only
+3. `product_update("Eggs", purchase_unit="Pack")` — refused without step 2, as Grocy would count a
+   pack as one piece
+4. `product_add_barcode("Eggs", "4006381333931", amount=1, unit="Pack")` — the barcode on the pack
+
+### "Give this recipe a picture"
+
+1. `file_upload("recipepictures", "banana-bread.jpg", ...)` — store the file
+2. `recipe_update("Banana Bread", picture_file_name="banana-bread.jpg")` — show it with the recipe
 
 ### "These two products are the same"
 
@@ -227,8 +240,8 @@ grocy --best-match stock consume tomatos 2
 # Using "Tomatoes" (40) for "tomatos".
 ```
 
-A merge cannot be undone, so `product merge` and `product merge-preview` take exact names or IDs
-only, also with `--best-match`.
+A merge and the deletion of a recipe cannot be undone, so `product merge`, `product merge-preview`
+and `recipe delete` take exact names or IDs only, also with `--best-match`.
 
 ```bash
 # Stock and shopping
@@ -254,6 +267,9 @@ grocy product copy "Milk, whole" --name "Oat milk"
 grocy product merge-preview "Milk, whole" "Whole milk 1L"
 grocy product merge "Milk, whole" "Whole milk 1L"
 grocy product barcode-lookup 5000112637922
+grocy product update "Whole milk 1L" --store "Local Supermarket" --min-stock-amount 2
+grocy product update "Oat milk" --no-active
+grocy product add-barcode "Whole milk 1L" 5000112637922
 grocy product list --userfield-set shop_ids --field userfields.shop_ids
 
 # Recipes and chores
@@ -262,6 +278,9 @@ grocy recipe details "Spaghetti Bolognese"
 grocy recipe add-to-shopping-list "Spaghetti Bolognese" --list-id 2
 grocy recipe create-by-name "Banana Bread" --ingredients '[{"product":"Flour","amount":2}]'
 grocy recipe copy "Spaghetti Bolognese" --name "Vegan Bolognese"
+grocy recipe update-ingredient 7 --amount 0.5 --note "finely chopped"
+grocy recipe set-included "Pizza" "Pizza dough" --servings 2
+grocy recipe delete "Banana Bread"
 grocy chore overdue
 grocy chore execute "Vacuum living room"
 grocy chore execute "Water plants" --tracked-time 2026-12-19
@@ -287,6 +306,6 @@ grocy --json discover candidates products milk
 # Any entity
 grocy entity list stock_log --query product_id=12 --query 'amount>1' --order id:desc --limit 10
 grocy --json entity details product_barcodes 3
-grocy entity update locations 3 '{"description":"Top shelf"}'
+grocy entity update products 12 '{"calories":64}'
 grocy entity set-userfields products 12 '{"notes":"Prefer paprika"}'
 ```

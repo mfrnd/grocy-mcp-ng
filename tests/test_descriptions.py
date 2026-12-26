@@ -178,6 +178,10 @@ def test_html_that_markdownify_fails_on_is_refused_and_shown_as_plain_text(html)
         lambda c: recipes.recipe_create(c, "Soup", "*Boil*", description_format="markdown"),
         lambda c: recipes.recipe_create_by_name(c, "Soup", "*Boil*", [], "markdown"),
         lambda c: recipes.recipe_update(c, "1", None, "*Boil*", "markdown"),
+        lambda c: products.product_update(c, "1", None, "*Boil*", "markdown"),
+        lambda c: products.product_create_data(
+            c, "Pot", "1", "1", description="*Boil*", description_format="markdown"
+        ),
         lambda c: equipment.equipment_list(c, "full", "markdown"),
         lambda c: equipment.equipment_list_data(c, "full", "markdown"),
         lambda c: equipment.equipment_details(c, "1", "markdown"),
@@ -211,6 +215,7 @@ async def test_the_server_answers_others_while_a_description_is_converted(call, 
     monkeypatch.setattr(MarkdownConverter, "convert", watched(MarkdownConverter.convert))
     monkeypatch.setattr(MarkdownIt, "render", watched(MarkdownIt.render))
     record = {"id": 1, "name": "Soup", "active": 0, "description": "<p><b>Boil</b></p>"}
+    record |= {"includes_recipe_id": 1}
     client = AsyncMock()
     client.get_recipes.return_value = client.get_objects.return_value = [record]
     client.get_named_objects.return_value = [record]

@@ -2,6 +2,8 @@
 
 from unittest.mock import AsyncMock
 
+import pytest
+
 from grocy_mcp.core.equipment import (
     equipment_create,
     equipment_details,
@@ -10,6 +12,7 @@ from grocy_mcp.core.equipment import (
     equipment_list_data,
     equipment_update,
 )
+from grocy_mcp.exceptions import GrocyValidationError
 
 DESCRIPTION = "<p>Digital kitchen scale, <b>2 AAA</b>,</p><p>manual in the drawer</p>"
 
@@ -64,3 +67,12 @@ async def test_equipment_create_and_update_send_only_grocys_fields():
     client.update_object.assert_awaited_once_with(
         "equipment", 1, {"name": "Kitchen scale", "description": "<p>New</p>"}
     )
+
+
+async def test_equipment_has_a_name():
+    client = AsyncMock()
+    for change in (equipment_create(client, " "), equipment_update(client, "1", name="")):
+        with pytest.raises(GrocyValidationError, match="name must not be blank"):
+            await change
+    client.create_object.assert_not_called()
+    client.update_object.assert_not_called()

@@ -541,7 +541,13 @@ async def test_a_toolset_also_offers_the_tools_of_other_groups_that_work_on_it()
     assert "workflow_shopping_reconcile_apply" in shopping and "recipe_consume" not in shopping
     assert {"product_create", "location_list", "workflow_stock_intake_apply"} <= stock
     # their texts send an agent there for the IDs of shopping lists, stores and sections
-    assert "catalog_list" in stock & shopping & await _offered("meal-plan") & await _offered("task")
+    assert "catalog_list" in stock & shopping
+    for toolset in ("meal-plan", "task", "product"):
+        assert "catalog_list" in await _offered(toolset)
+    # as those of the products do for unit conversions, and others for pictures and manuals
+    assert "catalog_create" in stock & await _offered("product")
+    for toolset in ("stock", "product", "recipe", "equipment"):
+        assert "file_upload" in await _offered(toolset)
     assert "recipe_list" not in stock and "print_product_label" not in stock
 
 

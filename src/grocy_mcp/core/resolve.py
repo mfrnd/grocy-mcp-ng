@@ -257,8 +257,8 @@ async def resolve_product(client: GrocyClient, name_or_id: str, exact_only: bool
     return await resolve_entity(client, "products", name_or_id, exact_only=exact_only)
 
 
-async def resolve_recipe(client: GrocyClient, name_or_id: str) -> int:
-    return await resolve_entity(client, "recipes", name_or_id)
+async def resolve_recipe(client: GrocyClient, name_or_id: str, exact_only: bool = False) -> int:
+    return await resolve_entity(client, "recipes", name_or_id, exact_only=exact_only)
 
 
 async def resolve_chore(client: GrocyClient, name_or_id: str) -> int:
