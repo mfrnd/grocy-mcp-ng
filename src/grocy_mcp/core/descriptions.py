@@ -3,13 +3,19 @@
 Grocy's editor writes the descriptions of products, recipes and equipment as HTML. The
 conversion is best effort: Markdown has no underline, colour, font size or alignment, so those
 become plain text, and an embedded video becomes a link. Only ``html`` keeps everything.
+
+A conversion can take seconds for a huge or odd description, so async code runs it through
+``in_converter_thread``: the server answers other calls meanwhile, and only those that convert
+descriptions too wait their turn.
 """
 
 from __future__ import annotations
 
+import asyncio
 import html
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from typing import Any, Literal
 
@@ -100,6 +106,17 @@ _FROM_MARKDOWN = (
     MarkdownIt("commonmark", {"html": True, "breaks": True}).enable("table").enable("strikethrough")
 )
 
+# One thread, so that no two conversions overlap: markdown-it-py and the mdurl it uses fill shared
+# tables on first use, and a second thread that reads one half filled gets an empty text or a broken
+# link, which would then replace the description in Grocy. asyncio's own threads stay free, too: it
+# looks up host names in them.
+_CONVERTER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="descriptions")
+
+
+async def in_converter_thread[T, *Ts](function: Callable[[*Ts], T], *args: *Ts) -> T:
+    """Call a function that converts descriptions, while the event loop goes on."""
+    return await asyncio.get_running_loop().run_in_executor(_CONVERTER, function, *args)
+
 
 def description_from_grocy(value: str | None, fmt: DescriptionFormat) -> str:
     """A description as Grocy stores it, in `fmt`."""
@@ -110,7 +127,15 @@ def description_from_grocy(value: str | None, fmt: DescriptionFormat) -> str:
         return value.strip()
     if fmt == "plain":
         return plain_text(value)
-    return str(_TO_MARKDOWN.convert(value)).strip()
+    try:
+        return str(_TO_MARKDOWN.convert(value)).strip()
+    except (RecursionError, ValueError):
+        # markdownify calls itself for each level of nesting, and takes some odd attributes for
+        # numbers.
+        raise GrocyValidationError(
+            "A description cannot be shown as Markdown: its HTML is nested too deeply or malformed. "
+            'Ask for it with the description format "plain" or "html".'
+        ) from None
 
 
 def description_to_grocy(value: str, fmt: DescriptionFormat) -> str:

@@ -156,7 +156,9 @@ formats, chosen with `description_format` (`--description-format` in the CLI):
 The MCP tools read and write Markdown by default. The CLI shows plain text and `--json` Grocy's
 HTML, and both take Markdown. An update replaces the whole description: to keep formatting that
 Markdown cannot say, the description is read as `html` and given back as `html`. A description
-stored without any HTML tag, as written through Grocy's API, is shown as it is stored.
+stored without any HTML tag, as written through Grocy's API, is shown as it is stored. One
+whose HTML is nested several hundred levels deep or malformed cannot be shown as Markdown: the
+error says so and names the other two formats.
 
 Lists show the start of each description as one line of plain text, at most `description_length`
 characters (`--description-length` in the CLI, 100 by default); 0 leaves them out. Markdown or HTML

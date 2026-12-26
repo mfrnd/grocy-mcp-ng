@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that, and so did one HTML tag of under 200 characters with no-break spaces between its attributes.
   `markdown-it-py` 4.4.0 fixes both and is the oldest version allowed (before: 3.0). The container
   image has it too
+- **A huge description no longer holds up the other callers**: converting one between HTML and
+  Markdown, such as a numbered list of 5000 items, can still take seconds, but the server answers
+  other calls meanwhile. Only those that show or change descriptions too wait their turn
+- A description that cannot be shown as Markdown, because its HTML is nested several hundred levels
+  deep or malformed, ended in an internal error. The error now says so, and names the formats that
+  show it
 
 ## [0.8.0] - 2026-12-26
 
