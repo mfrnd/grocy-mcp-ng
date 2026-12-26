@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `print_shopping_list_thermal` takes a `list_id`; it could only print list 1
 - `task_update` changes a task's name, due date, person, description or category, and
   `task_create` takes a category
+- `chore_details` shows a chore's settings, when it was done last and whose turn it is, and
+  `chore_update` changes them: the schedule, who does it, the product it takes from stock, or only
+  the next date and person. `chore_create` takes who does it and the product too
+- `chore_execute` can `skip` the next date of a chore without marking it as done. Grocy takes the
+  chore's product from stock for a skipped date too
 
 ### Changed
 
@@ -42,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `task_list` names the category of a task instead of its ID, and shows the start of the
   description
 - The toolset `task` also offers `catalog_list`, which gives the task categories
+- `chore_list` and `chore_overdue` say whose turn it is, and `chore_overdue` gives the IDs
+- `chore_undo` says when the chore is due then, as Grocy keeps the later date of a weekly chore
 
 ### Fixed
 

@@ -485,6 +485,87 @@ async def test_chore_undo_takes_back_the_execution_but_not_the_product_consumed(
     assert await _held(grocy, "Eggs") == {("Fridge", "unopened"): 4}
 
 
+async def test_chore_skip_passes_over_one_date_and_still_consumes(grocy):
+    """Grocy takes the product for a skipped date as well, as chore_execute says."""
+    now = await grocy.get_local_time()
+    first = (now + timedelta(days=3)).date()
+    await chores.chore_create(
+        grocy,
+        "Feed the fish",
+        period_type="daily",
+        start_date=first.isoformat(),
+        product="Eggs",
+        product_amount=2,
+    )
+    chore = (await _by_name(grocy, "chores"))["Feed the fish"]["id"]
+
+    await chores.chore_execute(grocy, "Feed the fish", skip=True)
+    due = (await _chore(grocy, chore))["next_estimated_execution_time"]
+    assert due == f"{first + timedelta(days=1)} 23:59:59"
+    assert await _held(grocy, "Eggs") == {("Fridge", "unopened"): 4}
+    assert (await grocy.get_chore(chore))["tracked_count"] == 0  # skipped, not done
+
+    await chores.chore_undo(grocy, "Feed the fish")
+    due = (await _chore(grocy, chore))["next_estimated_execution_time"]
+    assert due == f"{first} 23:59:59"
+
+    await grocy.delete_object("products", (await _by_name(grocy, "products"))["Eggs"]["id"])
+    assert "a product that no longer exists" in await chores.chore_details(grocy, "Feed the fish")
+
+
+async def test_chore_undo_says_that_grocy_keeps_the_date_of_a_weekly_chore(grocy):
+    """If this fails, Grocy has fixed it: take it out of the description of chore_undo."""
+    today = (await grocy.get_local_time()).date()
+    last = today - timedelta(days=today.weekday())
+    skipped = last + timedelta(days=7)
+    chore = "Turn the compost"
+    await chores.chore_create(
+        grocy, chore, period_type="weekly", weekdays=["monday"], start_date=last.isoformat()
+    )
+    await chores.chore_execute(grocy, chore, tracked_time=last.isoformat())
+    assert f"Next: {skipped}" in await chores.chore_details(grocy, chore)
+    reply = await chores.chore_execute(grocy, chore, skip=True)
+    assert f"Next: {skipped + timedelta(days=7)}" in reply
+
+    assert f"Next: {skipped + timedelta(days=7)}" in await chores.chore_undo(grocy, chore)
+    await chores.chore_update(grocy, chore, rescheduled_date=skipped.isoformat())
+    assert f"Next: {skipped}" in await chores.chore_details(grocy, chore)
+
+
+async def test_chore_update_moves_the_next_time_only_and_changes_who_does_it(grocy):
+    user = (await grocy.get_current_user())["id"]
+    await chores.chore_create(grocy, "Bins", period_type="daily", start_date="2026-01-05")
+    chore = (await _by_name(grocy, "chores"))["Bins"]["id"]
+    now = await grocy.get_local_time()
+    moved = (now + timedelta(days=9)).date()
+
+    async def state() -> tuple[str, int | None]:
+        row = await _chore(grocy, chore)
+        return row["next_estimated_execution_time"], row["next_execution_assigned_to_user_id"]
+
+    await chores.chore_update(grocy, "Bins", rescheduled_date=f"{moved}", reassigned_to=user)
+    assert await state() == (f"{moved} 23:59:59", user)
+    await chores.chore_update(grocy, "Bins", clear=["rescheduled_date", "reassigned_to"])
+    assert await state() == ("2026-01-05 23:59:59", None)
+
+    await chores.chore_update(grocy, "Bins", rescheduled_date=f"{moved}", reassigned_to=user)
+    await chores.chore_execute(grocy, "Bins")
+    tomorrow = (now + timedelta(days=1)).date()
+    assert await state() == (f"{tomorrow} 23:59:59", None)
+
+    for assignment in ("in-alphabetical-order", "who-least-did-first", "random"):
+        await chores.chore_update(grocy, "Bins", assignment_type=assignment, assigned_to=[user])
+        assert (await state())[1] == user, assignment
+        await chores.chore_update(grocy, "Bins", assignment_type="no-assignment")
+        assert (await state())[1] is None, assignment
+
+    await chores.chore_update(grocy, "Bins", period_type="monthly", day_of_month=5)
+    next_month = (now.replace(day=1) + timedelta(days=32)).replace(day=5).date()
+    assert (await state())[0] == f"{next_month} 23:59:59"
+    await chores.chore_update(grocy, "Bins", period_type="hourly", period_interval=5)
+    assert (await state())[0] == f"{now.date()} 05:00:00"  # a day's chore was done at 00:00
+
+
 async def test_task_update_empties_what_clear_names(grocy):
     task = (await _by_name(grocy, "tasks"))["Wipe fridge shelves"]
     user = (await grocy.get_current_user())["id"]

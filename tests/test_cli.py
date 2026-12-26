@@ -54,7 +54,18 @@ def test_chore_create_with_a_schedule():
 
     assert result.exit_code == 0
     mock_create.assert_awaited_once_with(
-        mock_client, "Bins", "weekly", 2, ["monday", "thursday"], None, None, ""
+        mock_client,
+        "Bins",
+        "weekly",
+        2,
+        ["monday", "thursday"],
+        None,
+        None,
+        "",
+        assignment_type="no-assignment",
+        assigned_to=None,
+        product=None,
+        product_amount=None,
     )
 
 

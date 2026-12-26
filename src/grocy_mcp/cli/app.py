@@ -37,10 +37,12 @@ from grocy_mcp.core.calendar import (
 )
 from grocy_mcp.core.chores import (
     chore_create,
+    chore_details,
     chore_execute,
     chore_list,
     chore_overdue,
     chore_undo,
+    chore_update,
 )
 from grocy_mcp.core.descriptions import (
     LIST_DESCRIPTION_LENGTH,
@@ -123,7 +125,7 @@ from grocy_mcp.core.reference_data import (
     discover_fields,
     discover_fields_data,
 )
-from grocy_mcp.core.resolve import best_match, resolve_product, resolve_recipe
+from grocy_mcp.core.resolve import best_match, resolve_chore, resolve_product, resolve_recipe
 from grocy_mcp.core.shopping import (
     shopping_list_add,
     shopping_list_add_below_min_stock,
@@ -2288,9 +2290,9 @@ def cmd_product_barcode_lookup(
 
 @chore_app.command("list")
 def cmd_chore_list() -> None:
-    """List all chores with their IDs and next scheduled execution time.
+    """List all chores with their IDs, next scheduled execution time and whose turn it is.
 
-    Use this to see what chores exist and when they are due next.
+    Use this to see what chores exist and when they are due next. Retired chores are left out.
     """
     if _output_json:
 
@@ -2310,7 +2312,7 @@ def cmd_chore_list() -> None:
 
 @chore_app.command("overdue")
 def cmd_chore_overdue() -> None:
-    """List chores that are past their scheduled execution time.
+    """List chores that are past their scheduled execution time, and whose turn it is.
 
     Returns only chores where the next execution time is in the past.
     """
@@ -2326,6 +2328,31 @@ def cmd_chore_overdue() -> None:
     async def _inner():
         async with _client() as client:
             return await chore_overdue(client)
+
+    _exec(_inner())
+
+
+@chore_app.command("details")
+def cmd_chore_details(
+    chore: str = typer.Argument(
+        ..., help='Chore name (e.g. "Vacuum living room") or numeric chore ID.'
+    ),
+) -> None:
+    """Show a chore: its schedule, when it was done last and by whom, when it is due next, whose
+    turn it is and which product it takes from stock.
+    """
+    if _output_json:
+
+        async def _inner_json():
+            async with _client() as client:
+                return await client.get_chore(await resolve_chore(client, chore))
+
+        _exec_json(_inner_json())
+        return
+
+    async def _inner():
+        async with _client() as client:
+            return await chore_details(client, chore)
 
     _exec(_inner())
 
@@ -2354,8 +2381,21 @@ def cmd_chore_execute(
             "the day."
         ),
     ),
+    skip: bool = typer.Option(
+        False,
+        "--skip",
+        help=(
+            "Pass over the next date without marking the chore as done; --tracked-time is then"
+            " the date it was due unless given; today's date there passes over all the dates "
+            "an overdue chore has missed. The reply says when it is due next, which stays the "
+            'same for an "adaptive" chore done less than twice. Whose turn is next follows '
+            "from --done-by, so give the user who was to do it. A chore without a schedule has"
+            " none to skip, and Grocy takes the chore's product from stock for a skipped date "
+            "too; to only move a date use chore_update."
+        ),
+    ),
 ) -> None:
-    """Mark a chore as done.
+    """Mark a chore as done, or skip its next date.
 
     This records an execution and advances the next scheduled time from it. A chore that
     consumes a product takes it from stock; if too little is there, Grocy consumes nothing but
@@ -2364,7 +2404,7 @@ def cmd_chore_execute(
 
     async def _inner():
         async with _client() as client:
-            return await chore_execute(client, chore, done_by, tracked_time)
+            return await chore_execute(client, chore, done_by, tracked_time, skip)
 
     _exec(_inner())
 
@@ -2375,9 +2415,12 @@ def cmd_chore_undo(
         ..., help=('Chore name (e.g. "Vacuum living room") or numeric chore ID.')
     ),
 ) -> None:
-    """Undo the most recent execution of a chore.
+    """Undo the most recent execution of a chore, or the most recent skip.
 
-    Removes the last recorded execution and reverts the schedule.
+    Takes back the last recorded execution; the reply says when the chore is due then. Grocy
+    keeps the later date of a weekly chore that was done or skipped before that; set the old
+    one with chore_update. What the chore took from stock stays taken, and a next date that had
+    been moved with chore_update is not moved again.
     """
 
     async def _inner():
@@ -2417,6 +2460,39 @@ def cmd_chore_create(
         help=("First due date (YYYY-MM-DD); now on the Grocy server when omitted."),
     ),
     description: str = typer.Option("", "--description", help="Optional description."),
+    assignment_type: str = typer.Option(
+        "no-assignment",
+        "--assignment-type",
+        help=(
+            'How Grocy chooses who is next among --assigned-to: "no-assignment" (nobody), '
+            '"in-alphabetical-order" (in turn, by name), "who-least-did-first" or "random". '
+            "With one user, each of the last three is always that one."
+        ),
+    ),
+    assigned_to: Annotated[
+        list[int] | None,
+        typer.Option(
+            "--assigned-to",
+            help=(
+                "ID of a Grocy user the chore is shared among, repeatable, as system_user_list "
+                "lists them. An ID that no user has is refused. Without the permission USERS_READ "
+                "only the key's own ID can be checked, and any other is refused."
+            ),
+        ),
+    ] = None,
+    product: str | None = typer.Option(
+        None,
+        "--product",
+        help=(
+            "Optional name or ID of a product that the chore takes from stock each time it is "
+            "done; needs --product-amount."
+        ),
+    ),
+    product_amount: float | None = typer.Option(
+        None,
+        "--product-amount",
+        help="How much of --product it takes, in the product's stock unit.",
+    ),
 ) -> None:
     """Create a new chore in Grocy, optionally on a schedule.
 
@@ -2435,6 +2511,157 @@ def cmd_chore_create(
                 day_of_month,
                 start_date,
                 description,
+                assignment_type=assignment_type,
+                assigned_to=assigned_to,
+                product=product,
+                product_amount=product_amount,
+            )
+
+    _exec(_inner())
+
+
+@chore_app.command("update")
+def cmd_chore_update(
+    chore: str = typer.Argument(
+        ..., help='Chore name (e.g. "Vacuum living room") or numeric chore ID.'
+    ),
+    name: str | None = typer.Option(None, "--name", help="Optional new name."),
+    period_type: str | None = typer.Option(
+        None,
+        "--period-type",
+        help=(
+            'Optional new kind of schedule: "manually" (no schedule), "hourly", "daily", '
+            '"weekly", "monthly", "yearly" or "adaptive" (from how often it was done before).'
+        ),
+    ),
+    period_interval: int | None = typer.Option(
+        None,
+        "--period-interval",
+        help=(
+            "Optional: repeat every this many hours, days, weeks, months or years. It stays "
+            "when only --period-type changes."
+        ),
+    ),
+    weekday: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--weekday",
+            help=(
+                'English day name, repeatable; the days given replace those before. For "weekly" '
+                "only, and required when a chore becomes weekly."
+            ),
+        ),
+    ] = None,
+    day_of_month: int | None = typer.Option(
+        None,
+        "--day-of-month",
+        help='1 to 31; for "monthly" only, and required when a chore becomes monthly.',
+    ),
+    start_date: str | None = typer.Option(
+        None,
+        "--start-date",
+        help=(
+            "Optional new start (YYYY-MM-DD), at the same time of day as before. It is the due"
+            " date of a chore never done yet, and gives a yearly one its day of the year; "
+            "otherwise the next date follows from when the chore was done last."
+        ),
+    ),
+    description: str | None = typer.Option(None, "--description", help="Optional new description."),
+    assignment_type: str | None = typer.Option(
+        None,
+        "--assignment-type",
+        help=(
+            'Optional: how Grocy chooses who is next among --assigned-to: "no-assignment" '
+            '(nobody), "in-alphabetical-order" (in turn, by name), "who-least-did-first" or '
+            '"random". With one user, each of the last three is always that one.'
+        ),
+    ),
+    assigned_to: Annotated[
+        list[int] | None,
+        typer.Option(
+            "--assigned-to",
+            help=(
+                "ID of a Grocy user the chore is shared among, repeatable, as system_user_list "
+                "lists them; those given replace those before. An ID that no user has is refused. "
+                "Without the permission USERS_READ only the key's own ID can be checked, and any "
+                "other is refused."
+            ),
+        ),
+    ] = None,
+    rescheduled_date: str | None = typer.Option(
+        None,
+        "--rescheduled-date",
+        help=(
+            'Move the next time only: a date such as "2026-12-30", or a date and time such as '
+            '"2026-12-30 18:00" in Grocy\'s local time.'
+        ),
+    ),
+    reassigned_to: int | None = typer.Option(
+        None, "--reassigned-to", help="ID of the Grocy user who does it the next time only."
+    ),
+    product: str | None = typer.Option(
+        None,
+        "--product",
+        help=(
+            "Optional name or ID of a product that the chore takes from stock each time it is "
+            "done; needs --product-amount."
+        ),
+    ),
+    product_amount: float | None = typer.Option(
+        None,
+        "--product-amount",
+        help=(
+            "How much of --product it takes, in the product's stock unit. Alone, it changes "
+            "the amount of the product the chore has."
+        ),
+    ),
+    active: bool | None = typer.Option(
+        None,
+        "--active/--no-active",
+        help=(
+            "--no-active retires the chore: it is no longer due nor listed, and keeps its "
+            "history. Its name and ID still work here, to bring it back with --active."
+        ),
+    ),
+    clear: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--clear",
+            help=(
+                'Name of what to empty, repeatable: "description", "rescheduled_date", '
+                '"reassigned_to" or "product".'
+            ),
+        ),
+    ] = None,
+) -> None:
+    """Change a chore; only the fields given change.
+
+    For a single exception to the schedule use --rescheduled-date and --reassigned-to: they
+    hold for the next time only, and Grocy forgets them once the chore is done or skipped. When
+    something about who does the chore changes, Grocy chooses again whose turn it is;
+    chore_details shows the result.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await chore_update(
+                client,
+                chore,
+                name=name,
+                period_type=period_type,
+                period_interval=period_interval,
+                weekdays=weekday,
+                day_of_month=day_of_month,
+                start_date=start_date,
+                description=description,
+                assignment_type=assignment_type,
+                assigned_to=assigned_to,
+                rescheduled_date=rescheduled_date,
+                reassigned_to=reassigned_to,
+                product=product,
+                product_amount=product_amount,
+                active=active,
+                clear=clear,
             )
 
     _exec(_inner())
@@ -3860,7 +4087,7 @@ def cmd_entity_update(
     such as 'stock' (listed by entity_list) cannot be updated; use the stock_* tools for
     stock. A 'userfields' key is rejected: use entity_set_userfields for userfields. Prefer
     the update command of the entity's own group where there is one, such as
-    shopping_list_update for an item on a shopping list.
+    shopping_list_update for an item on a shopping list, task_update or chore_update.
     """
     parsed = _json_object(data, "data")
 

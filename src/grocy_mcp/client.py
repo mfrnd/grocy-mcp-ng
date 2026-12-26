@@ -599,10 +599,26 @@ class GrocyClient:
         resp = await self._request("GET", "/chores")
         return self._json(resp)
 
+    async def get_chore(self, chore_id: int) -> dict:
+        resp = await self._request("GET", f"/chores/{chore_id}")
+        return self._json(resp)
+
+    async def assign_next_chore_execution(self, chore_id: int) -> None:
+        """Have Grocy work out who does the chore next, from its assignment settings."""
+        await self._request(
+            "POST", "/chores/executions/calculate-next-assignments", json={"chore_id": chore_id}
+        )
+
     async def execute_chore(
-        self, chore_id: int, done_by: int | None = None, tracked_time: str | None = None
+        self,
+        chore_id: int,
+        done_by: int | None = None,
+        tracked_time: str | None = None,
+        skipped: bool = False,
     ) -> None:
         data: dict[str, Any] = {}
+        if skipped:
+            data["skipped"] = True
         if done_by is not None:
             data["done_by"] = done_by
         if tracked_time is not None:
