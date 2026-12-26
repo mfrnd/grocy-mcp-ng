@@ -12,6 +12,7 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_remove,
     meal_plan_summary,
     meal_plan_summary_data,
+    meal_plan_update,
     workflow_meal_plan_shopping_apply_data,
     workflow_meal_plan_shopping_preview_data,
     workflow_meal_plan_shopping_preview_text,
@@ -121,6 +122,55 @@ async def test_meal_plan_add_note():
     )
     assert "2026-04-08" in result
     assert "'Leftovers'" in result
+
+
+async def test_the_plan_shows_servings_and_what_is_done():
+    client = AsyncMock()
+    meals = [
+        planned_meal(1, "2026-04-05", servings=2.5, done=1),
+        planned_meal(2, "2026-04-06", servings=1),
+        # Grocy gives every entry servings, also one that has none
+        {"id": 3, "day": "2026-04-07", "type": "note", "note": "Out", "recipe_servings": 1},
+        {"id": 4, "day": "2026-04-08", "type": "note", "note": "Rest", "done": 1},
+    ]
+    client.get_objects.side_effect = lambda entity: {
+        "meal_plan": list(meals),
+        "recipes": [{"id": 7, "name": "Pancakes"}],
+    }.get(entity, [])
+    client.get_tasks.return_value = client.get_chores.return_value = []
+    client.get_batteries.return_value = []
+
+    assert (await meal_plan_list(client)).splitlines()[1:] == [
+        "  [1] 2026-04-05 (recipe) — Pancakes, 2.5 servings (done)",
+        "  [2] 2026-04-06 (recipe) — Pancakes, 1 serving",
+        "  [3] 2026-04-07 (note) — Out",
+        "  [4] 2026-04-08 (note) (done) — Rest",
+    ]
+    for summary in (await meal_plan_summary(client), await calendar_summary(client)):
+        assert summary.splitlines()[-4:] == [
+            "  [1] 2026-04-05 — Pancakes, 2.5 servings (done)",
+            "  [2] 2026-04-06 — Pancakes, 1 serving",
+            "  [3] 2026-04-07 — Out",
+            "  [4] 2026-04-08 — Rest (done)",
+        ]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"done": True, "servings": 2}, "is a note"),
+        ({"servings": 0}, "more than 0"),
+        ({"day": "20.12.2026"}, "YYYY-MM-DD"),
+        ({"note": "Late", "section_id": 9}, "no meal plan section with ID 9"),
+    ],
+)
+async def test_meal_plan_update_refuses_what_the_entry_cannot_take(kwargs, message):
+    client = AsyncMock()
+    client.get_object.return_value = {"id": 3, "type": "note"}
+    client.get_objects.return_value = [{"id": -1}, {"id": 1}]  # the sections
+    with pytest.raises(GrocyValidationError, match=message):
+        await meal_plan_update(client, 3, **kwargs)
+    client.update_object.assert_not_called()
 
 
 async def test_meal_plan_remove():

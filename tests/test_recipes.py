@@ -487,6 +487,7 @@ async def test_recipe_details_shows_units_servings_and_positions(mock_client):
         "id": 1,
         "name": "Pancakes",
         "base_servings": 4,
+        "desired_servings": 2,
         "description": "<p>Mix.</p><p>Fry.</p>",
     }
     mock_client.get_objects.side_effect = [
@@ -508,7 +509,8 @@ async def test_recipe_details_shows_units_servings_and_positions(mock_client):
         result = await recipe_details(mock_client, "Pancakes")
     assert result.splitlines() == [
         "Recipe: Pancakes",
-        "  Servings: 4",
+        "  Base servings: 4 (the amounts below are for these)",
+        "  Desired servings: 2 (what is consumed, checked and put on a list)",
         "  Ingredients:",
         "    - Flour: 200 g (sifted) [position 7]",
         "    - Salt: 1 pinch [position 8]",
@@ -596,6 +598,13 @@ async def test_recipe_update(mock_client):
         result = await recipe_update(mock_client, "Pancakes", name="Super Pancakes")
     mock_client.update_object.assert_called_once_with("recipes", 1, {"name": "Super Pancakes"})
     assert "updated" in result.lower()
+
+
+@pytest.mark.parametrize("field", ["desired_servings", "base_servings"])
+async def test_recipe_update_refuses_no_servings(mock_client, field):
+    with pytest.raises(GrocyValidationError, match=f"{field} must be more than 0"):
+        await recipe_update(mock_client, "1", **{field: 0})
+    mock_client.update_object.assert_not_called()
 
 
 async def test_recipe_add_ingredient(mock_client):

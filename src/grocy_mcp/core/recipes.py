@@ -124,8 +124,12 @@ async def recipe_details(
     units = {u["id"]: u.get("name", "") for u in await client.get_objects("quantity_units")}
 
     lines = [f"Recipe: {r.get('name', f'Recipe {recipe_id}')}"]
-    if r.get("base_servings"):
-        lines.append(f"  Servings: {format_amount(r['base_servings'])}")
+    for field, label, meaning in (
+        ("base_servings", "Base servings", "the amounts below are for these"),
+        ("desired_servings", "Desired servings", "what is consumed, checked and put on a list"),
+    ):
+        servings = "not set" if r.get(field) in (None, "") else format_amount(r[field])
+        lines.append(f"  {label}: {servings} ({meaning})")
 
     if recipe_positions:
         lines.append("  Ingredients:")
@@ -323,7 +327,7 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
     if any(map(_no_amount, positions)):
         raise GrocyValidationError(
             f"Recipe '{name}' was not consumed and nothing was deducted: {NO_SERVINGS}. Set both "
-            "there with entity_update on recipes."
+            "there with recipe_update."
         )
     short = _shortfalls(positions)
     if short and not allow_partial:
@@ -535,20 +539,31 @@ async def recipe_add_to_shopping_list(client: GrocyClient, recipe: str, list_id:
     return text.replace("Would put on shopping list", "Put on shopping list", 1)
 
 
+def _servings_fields(**servings: float | None) -> dict:
+    """The numbers of servings given, as fields of a recipe; none may be 0 or less."""
+    given = {field: value for field, value in servings.items() if value is not None}
+    for field, value in given.items():
+        if value <= 0:
+            raise GrocyValidationError(f"{field} must be more than 0.")
+    return given
+
+
 async def recipe_create(
     client: GrocyClient,
     name: str,
     description: str = "",
     ingredients: list[dict] | None = None,
     description_format: DescriptionFormat = "html",
+    base_servings: float | None = None,
 ) -> str:
     """Create a new recipe with optional ingredients.
 
     Ingredients are dicts with 'product_id' and 'amount' keys; the description is given in
-    `description_format`. An ingredient Grocy refuses does not keep the others out; the error
-    names it and says that the recipe exists.
+    `description_format`. Grocy sets the desired servings of a new recipe to `base_servings`.
+    An ingredient Grocy refuses does not keep the others out; the error names it and says that
+    the recipe exists.
     """
-    recipe_data: dict = {"name": name}
+    recipe_data: dict = {"name": name, **_servings_fields(base_servings=base_servings)}
     if description:
         recipe_data["description"] = await in_converter_thread(
             description_to_grocy, description, description_format
@@ -614,6 +629,7 @@ async def recipe_create_by_name(
     description: str = "",
     ingredients: list[dict] | None = None,
     description_format: DescriptionFormat = "html",
+    base_servings: float | None = None,
 ) -> str:
     """Create a recipe with ingredients specified by product name.
 
@@ -641,7 +657,7 @@ async def recipe_create_by_name(
             + "; ".join(unresolved)
         )
 
-    recipe_data: dict = {"name": name}
+    recipe_data: dict = {"name": name, **_servings_fields(base_servings=base_servings)}
     if description:
         recipe_data["description"] = await in_converter_thread(
             description_to_grocy, description, description_format
@@ -778,10 +794,12 @@ async def recipe_update(
     name: str | None = None,
     description: str | None = None,
     description_format: DescriptionFormat = "html",
+    desired_servings: float | None = None,
+    base_servings: float | None = None,
 ) -> str:
-    """Update a recipe's name or description, the description given in `description_format`."""
+    """Update the fields given of a recipe, the description given in `description_format`."""
+    data = _servings_fields(desired_servings=desired_servings, base_servings=base_servings)
     recipe_id = await resolve_recipe(client, recipe)
-    data: dict = {}
     if name is not None:
         data["name"] = name
     if description is not None:

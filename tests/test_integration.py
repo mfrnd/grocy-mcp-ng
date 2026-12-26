@@ -30,7 +30,16 @@ from datetime import timedelta
 import pytest
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.core import chores, product_merge, products, recipes, shopping, stock
+from grocy_mcp.core import (
+    chores,
+    files,
+    meal_plan,
+    product_merge,
+    products,
+    recipes,
+    shopping,
+    stock,
+)
 from grocy_mcp.exceptions import GrocyValidationError, GrocyVersionError
 from testbed import config as testbed_config
 from testbed.seed.manage import _database_path, check_api_key, install_api_key, reset_demo_data
@@ -385,6 +394,31 @@ async def test_recipe_with_short_ingredients_is_consumed_only_when_allowed(grocy
     assert await _held(grocy, "Eggs") == {("Fridge", "unopened"): 4}
 
 
+async def test_recipe_is_consumed_for_its_desired_servings_whatever_is_planned(grocy):
+    """The amounts of the ingredients are for the base servings; the meal plan has its own."""
+    eggs = [{"product": "Eggs", "amount": 6}]
+    await recipes.recipe_create_by_name(grocy, "Omelette", ingredients=eggs, base_servings=3)
+    recipe = (await _by_name(grocy, "recipes"))["Omelette"]
+    assert recipe["desired_servings"] == 3  # Grocy sets it from the base servings
+    day = (await grocy.get_local_time()).date().isoformat()
+    await meal_plan.meal_plan_add(grocy, day, "Omelette", servings=1)
+    meal = next(m for m in await grocy.get_objects("meal_plan") if m["recipe_id"] == recipe["id"])
+
+    await recipes.recipe_update(grocy, "Omelette", desired_servings=2)
+    await recipes.recipe_consume(grocy, "Omelette")
+    assert await _held(grocy, "Eggs") == {("Fridge", "unopened"): 2}  # of 6
+
+    assert not (await grocy.get_object("meal_plan", meal["id"]))["done"]
+    await meal_plan.meal_plan_update(grocy, meal["id"], done=True, servings=4, section_id=2)
+    meal = await grocy.get_object("meal_plan", meal["id"])
+    assert (meal["done"], meal["recipe_servings"], meal["section_id"], meal["day"]) == (
+        1,
+        4,
+        2,
+        day,
+    )
+
+
 async def test_below_min_stock_raises_what_the_list_holds_and_adds_it_once(grocy):
     items = await _by_name(grocy, "products")
     weekly = (await _by_name(grocy, "shopping_lists"))["Weekly"]["id"]
@@ -401,6 +435,33 @@ async def test_below_min_stock_raises_what_the_list_holds_and_adds_it_once(grocy
             if row["product_id"] == items[name]["id"]
         ]
         assert sorted(listed) == [("Pasta", 3), ("Rice", 3)]
+
+
+async def test_shopping_list_clear_and_delete_take_only_the_items_meant(grocy):
+    async def listed() -> dict[int, list[str]]:
+        notes = defaultdict(list)
+        for row in await grocy.get_objects("shopping_list"):
+            notes[row["shopping_list_id"]].append(row["note"])
+        return notes
+
+    before = await listed()
+    camping = await grocy.create_object("shopping_lists", {"name": "Camping"})
+    for note, done in (("Stamps", 1), ("Tape", 0), ("Candles", None)):
+        item = await grocy.add_shopping_list_item(None, 1, camping, note)
+        await shopping.shopping_list_update(grocy, item, {"done": done})
+
+    await shopping.shopping_list_clear(grocy, camping, done_only=True)
+    assert await listed() == before | {camping: ["Tape", "Candles"]}
+
+    await shopping.shopping_list_delete(grocy, camping)
+    assert await listed() == before
+    assert "Camping" not in await _by_name(grocy, "shopping_lists")
+
+
+async def test_printing_asks_for_the_list_given(grocy):
+    """There is no printer, but Grocy looks for the list first; it prints list 1 for none."""
+    with pytest.raises(GrocyValidationError, match="Shopping list does not exist"):
+        await files.print_shopping_list_thermal(grocy, 99)
 
 
 async def test_chore_undo_takes_back_the_execution_but_not_the_product_consumed(grocy):

@@ -15,8 +15,11 @@ from a loose name first looks it up with `discover_candidates` or `stock_search`
 
 1. `recipe_fulfillment()` — all recipes, those that can be made from stock first
 2. `recipe_fulfillment("Spaghetti Bolognese")` — for one that cannot be made, what is missing
-3. If it can be made: `recipe_consume("Spaghetti Bolognese")` — deduct ingredients; with an
-   ingredient short it consumes nothing and lists the shortfall, unless `allow_partial` is set
+3. If it can be made: `recipe_consume("Spaghetti Bolognese")` — deduct ingredients for the desired
+   servings set in the recipe, which `recipe_update("Spaghetti Bolognese", desired_servings=2)`
+   changes; with an ingredient short it consumes nothing and lists the shortfall, unless
+   `allow_partial` is set. If the meal was planned, `meal_plan_update(entry_id, done=True)` ticks
+   it off, so that its ingredients are not put on the shopping list again
 4. If not: `recipe_add_to_shopping_list_preview("Spaghetti Bolognese")` — see what is missing
    beyond stock and the shopping lists, then `recipe_add_to_shopping_list("Spaghetti Bolognese",
    list_id=2)` — put it on shopping list 2
@@ -32,9 +35,11 @@ from a loose name first looks it up with `discover_candidates` or `stock_search`
 
 ### "Restock after a grocery run"
 
-1. `shopping_list_view` — see what was on the list
+1. `shopping_list_view` — see what was on the list; "(done)" marks what is ticked off, which
+   `shopping_list_update(item_id, {"done": 1})` does while shopping
 2. For each purchased item: `stock_add("Milk", 2)` — add to stock
-3. `shopping_list_remove(item_id)` — clear purchased items from the list
+3. `shopping_list_remove(item_id)` — clear purchased items from the list, or
+   `shopping_list_clear(done_only=True)` — all that are ticked off at once
 
 ### "Weekly kitchen check"
 

@@ -12,6 +12,7 @@ from grocy_mcp import client as client_module
 from grocy_mcp.client import GrocyClient, parse_grocy_version
 from grocy_mcp.core.batteries import battery_update
 from grocy_mcp.core.equipment import equipment_update
+from grocy_mcp.core.meal_plan import meal_plan_update
 from grocy_mcp.core.recipes import recipe_update
 from grocy_mcp.core.reference_data import catalog_create, catalog_update
 from grocy_mcp.core.resolve import resolve_product, resolve_recipe
@@ -39,6 +40,7 @@ async def client(base_url, api_key, mock_api):
         lambda c: battery_update(c, "1"),
         lambda c: equipment_update(c, "1"),
         lambda c: recipe_update(c, "1"),
+        lambda c: meal_plan_update(c, 1),
         lambda c: catalog_update(c, "product_groups", 1, {}),
         lambda c: entity_update(c, "chores", 1, {}),
         lambda c: shopping_list_update(c, 1, {}),

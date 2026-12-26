@@ -79,7 +79,12 @@ def test_recipe_create_with_description_and_ingredients():
 
     assert result.exit_code == 0
     mock_create.assert_awaited_once_with(
-        mock_client, "Pasta", "Italian pasta", [{"product_id": 1, "amount": 2}], "markdown"
+        mock_client,
+        "Pasta",
+        "Italian pasta",
+        [{"product_id": 1, "amount": 2}],
+        "markdown",
+        base_servings=None,
     )
 
 

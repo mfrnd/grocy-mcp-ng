@@ -102,7 +102,7 @@ async def print_battery_label(client: GrocyClient, battery: str) -> str:
     return f"Triggered battery label print for '{battery}': {result}"
 
 
-async def print_shopping_list_thermal(client: GrocyClient) -> str:
-    """Trigger printing of the shopping list on the configured thermal printer."""
-    result = await client.print_shopping_list_thermal()
-    return f"Triggered shopping list thermal print: {result}"
+async def print_shopping_list_thermal(client: GrocyClient, list_id: int = 1) -> str:
+    """Trigger printing of a shopping list on the configured thermal printer."""
+    result = await client.print_shopping_list_thermal(list_id)
+    return f"Triggered thermal print of shopping list #{list_id}: {result}"

@@ -6,7 +6,7 @@ import dataclasses
 from dataclasses import dataclass
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.core.utils import format_amount, tidy_amount
+from grocy_mcp.core.utils import format_amount, is_truthy_value, tidy_amount
 from grocy_mcp.core.workflows import parse_model_list, stopped_at
 from grocy_mcp.exceptions import GrocyError, GrocyValidationError
 from grocy_mcp.workflow_models import MealPlanShoppingAction
@@ -144,7 +144,7 @@ class Household:
             result["warnings"].append(
                 f"Not counted for '{recipe_name}', as the amounts are unknown: "
                 f"{', '.join(products)}. The reason: {NO_SERVINGS}. Set both there with "
-                "entity_update on recipes and work it out again."
+                "recipe_update and work it out again."
             )
 
     def _product_name(self, product_id: int) -> str:
@@ -350,7 +350,7 @@ async def shopping_actions(
         # Grocy counts it, but is not raised, so what is added stays to be bought
         line_amount = tidy_amount(line.get("amount")) or 0.0
         on_lists[product_id] = tidy_amount(on_lists.get(product_id, 0.0) + line_amount) or 0.0
-        if int(line.get("done") or 0):
+        if is_truthy_value(line.get("done")):
             ticked[product_id] = ticked.get(product_id, 0.0) + line_amount
         elif int(line.get("shopping_list_id") or 0) == list_id:
             open_lines.setdefault(product_id, line)
@@ -479,7 +479,7 @@ async def workflow_meal_plan_shopping_apply_data(
                 if (
                     int(line.get("product_id") or 0) != action.product_id
                     or int(line.get("shopping_list_id") or 0) != action.list_id
-                    or int(line.get("done") or 0)
+                    or is_truthy_value(line.get("done"))
                     or current != tidy_amount(action.previous_amount)
                 ):
                     raise GrocyValidationError(
@@ -493,7 +493,7 @@ async def workflow_meal_plan_shopping_apply_data(
                 lines = await client.get_shopping_list(action.list_id)
                 if any(
                     int(line.get("product_id") or 0) == action.product_id
-                    and not int(line.get("done") or 0)
+                    and not is_truthy_value(line.get("done"))
                     for line in lines
                 ):
                     raise GrocyValidationError(

@@ -77,6 +77,7 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_remove,
     meal_plan_summary,
     meal_plan_summary_data,
+    meal_plan_update,
     workflow_meal_plan_shopping_preview_data,
     workflow_meal_plan_shopping_preview_text,
 )
@@ -127,6 +128,7 @@ from grocy_mcp.core.shopping import (
     shopping_list_add,
     shopping_list_add_below_min_stock,
     shopping_list_clear,
+    shopping_list_delete,
     shopping_list_remove,
     shopping_list_set_amount,
     shopping_list_set_note,
@@ -189,7 +191,9 @@ app = typer.Typer(help="Grocy CLI — manage stock, shopping lists, recipes and 
 stock_app = typer.Typer(
     help="Stock: what is stored where; add, consume, move, open and correct it."
 )
-shopping_list_app = typer.Typer(help="Shopping lists: view items, add, change and remove them.")
+shopping_list_app = typer.Typer(
+    help="Shopping lists: view items, add, change and remove them, or delete a list."
+)
 recipe_app = typer.Typer(
     help="Recipes: view, check against stock, cook, put on a list, create and edit."
 )
@@ -197,7 +201,9 @@ product_app = typer.Typer(help="Products: list, details, create, copy and merge.
 chore_app = typer.Typer(help="Chores: list, mark done, undo and create.")
 location_app = typer.Typer(help="Storage locations: list and create.")
 task_app = typer.Typer(help="Tasks: list, create, complete, undo and delete.")
-meal_plan_app = typer.Typer(help="The meal plan: list, add and remove meals, and shop for them.")
+meal_plan_app = typer.Typer(
+    help="The meal plan: list, add, change and remove meals, and shop for them."
+)
 catalog_app = typer.Typer(
     help="Catalog entities: shopping lists, stores, units, product groups and the like."
 )
@@ -205,7 +211,7 @@ battery_app = typer.Typer(help="Batteries: list, track charges, create and updat
 equipment_app = typer.Typer(help="Equipment: list, show, create and update.")
 calendar_app = typer.Typer(help="Calendar: what is planned, and Grocy's iCal calendar.")
 file_app = typer.Typer(help="Files that Grocy stores: download, upload and delete.")
-print_app = typer.Typer(help="Printing labels and the shopping list on Grocy's printers.")
+print_app = typer.Typer(help="Printing labels and shopping lists on Grocy's printers.")
 discover_app = typer.Typer(help="Discovery: find names, and the entities and fields Grocy has.")
 system_app = typer.Typer(help="System: Grocy's version, time zone, local time and users.")
 entity_app = typer.Typer(
@@ -512,7 +518,9 @@ def cmd_stock_info(
 @stock_app.command("add")
 def cmd_stock_add(
     product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
-    amount: float = typer.Argument(..., help="Quantity to add (e.g. 2.0 for two units)."),
+    amount: float = typer.Argument(
+        ..., help="Quantity to add, in the product's stock unit (e.g. 2.0 for two units)."
+    ),
     price: float | None = typer.Option(
         None,
         "--price",
@@ -541,7 +549,7 @@ def cmd_stock_add(
         None,
         "--shopping-location-id",
         help=(
-            "Optional store (shopping location) ID; entity_list with shopping_locations lists the"
+            "Optional store (shopping location) ID; catalog_list with shopping_locations lists the"
             " IDs."
         ),
     ),
@@ -550,7 +558,7 @@ def cmd_stock_add(
         "--shopping-location",
         help=(
             "Optional store name or numeric ID, instead of --shopping-location-id (not both);"
-            " entity_list with shopping_locations lists the stores."
+            " catalog_list with shopping_locations lists the stores."
         ),
     ),
     note: str | None = typer.Option(
@@ -563,6 +571,10 @@ def cmd_stock_add(
     ),
 ) -> None:
     """Add stock for a product (e.g. after a purchase).
+
+    AMOUNT is in the product's stock unit, which can differ from the unit it is bought in: a
+    six-pack of a product kept in pieces is 6. product_details shows the units and their
+    conversions.
 
     For a product with tare weight handling AMOUNT is net, the container left out.
     Grocy takes a gross weight there, so the product's stock and tare weight are read and
@@ -592,7 +604,7 @@ def cmd_stock_add(
 @stock_app.command("consume")
 def cmd_stock_consume(
     product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
-    amount: float = typer.Argument(..., help="Quantity to consume."),
+    amount: float = typer.Argument(..., help="Quantity to consume, in the product's stock unit."),
     from_location: str | None = typer.Option(
         None,
         "--from-location",
@@ -858,7 +870,9 @@ def cmd_stock_usage_stats(
 def cmd_stock_edit_entry(
     entry_id: int = typer.Argument(..., help="Stock entry ID (from stock_entries)."),
     amount: float | None = typer.Option(
-        None, "--amount", help=("New amount of this entry (greater than 0).")
+        None,
+        "--amount",
+        help=("New amount of this entry, in the product's stock unit (greater than 0)."),
     ),
     best_before_date: str | None = typer.Option(
         None, "--best-before-date", help="New best-before date, YYYY-MM-DD."
@@ -944,7 +958,7 @@ def cmd_stock_undo(
 @stock_app.command("transfer")
 def cmd_stock_transfer(
     product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
-    amount: float = typer.Argument(..., help="Quantity to transfer."),
+    amount: float = typer.Argument(..., help="Quantity to transfer, in the product's stock unit."),
     to_location: str = typer.Argument(
         ..., help=('Destination location name (e.g. "Fridge") or numeric location ID.')
     ),
@@ -980,7 +994,9 @@ def cmd_stock_transfer(
 @stock_app.command("inventory")
 def cmd_stock_inventory(
     product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
-    new_amount: float = typer.Argument(..., help="The corrected total stock quantity."),
+    new_amount: float = typer.Argument(
+        ..., help="The corrected total stock quantity, in the product's stock unit."
+    ),
     opened_amount: float | None = typer.Option(
         None,
         "--opened-amount",
@@ -1016,7 +1032,7 @@ def cmd_stock_inventory(
         None,
         "--shopping-location-id",
         help=(
-            "Optional store (shopping location) ID of the stock the inventory adds; entity_list"
+            "Optional store (shopping location) ID of the stock the inventory adds; catalog_list"
             " with shopping_locations lists the IDs."
         ),
     ),
@@ -1025,7 +1041,7 @@ def cmd_stock_inventory(
         "--shopping-location",
         help=(
             "Optional store name or numeric ID, instead of --shopping-location-id (not both);"
-            " entity_list with shopping_locations lists the stores."
+            " catalog_list with shopping_locations lists the stores."
         ),
     ),
     note: str | None = typer.Option(
@@ -1090,7 +1106,9 @@ def cmd_stock_inventory(
 @stock_app.command("open")
 def cmd_stock_open(
     product: str = typer.Argument(..., help='Product name (e.g. "Milk") or numeric product ID.'),
-    amount: float = typer.Argument(1.0, help="Number of units to mark as opened (default 1)."),
+    amount: float = typer.Argument(
+        1.0, help="Number of stock units to mark as opened (default 1)."
+    ),
 ) -> None:
     """Mark stock units as opened (e.g. an opened bottle of milk).
 
@@ -1214,8 +1232,13 @@ def cmd_shopping_list_view(
 ) -> None:
     """View all items on a shopping list.
 
-    Returns each item with its ID, product name, quantity, and optional note.
+    Returns each item with its ID, product name, quantity, and optional note. An item
+    ticked off has "(done)" after its name.
     Item IDs are needed for update and remove operations.
+
+    The lists themselves are records of the catalog entity shopping_lists: catalog_list
+    shows them with their IDs, catalog_create and catalog_update create and rename one;
+    shopping_list_delete deletes one.
     """
     if _output_json:
 
@@ -1239,7 +1262,9 @@ def cmd_shopping_list_add(
         None,
         help=('Product name (e.g. "Butter") or numeric product ID. Optional when --note is given.'),
     ),
-    amount: float = typer.Option(1.0, "--amount", "-a", help="Quantity to buy (default 1)."),
+    amount: float = typer.Option(
+        1.0, "--amount", "-a", help="Quantity to buy, in the product's stock unit (default 1)."
+    ),
     list_id: int = typer.Option(1, "--list-id", "-l", help="Shopping list ID (default 1)."),
     note: str | None = typer.Option(
         None,
@@ -1279,12 +1304,14 @@ def cmd_shopping_list_update(
     data: str = typer.Argument(
         ...,
         help=(
-            'JSON object with fields to update. Supported fields include "amount" (number), "note"'
-            ' (string), and "product_id" (integer). Example: \'{"amount": 3, "note": "unsalted"}\'.'
+            'JSON object with fields to update. Supported fields include "amount" (number, in the '
+            'product\'s stock unit), "note" (string), "product_id" (integer), and "done" (1 '
+            "ticks the item off, 0 unticks it)."
+            ' Example: \'{"amount": 3, "note": "unsalted"}\'.'
         ),
     ),
 ) -> None:
-    """Update fields on an existing shopping list item.
+    """Update fields on an existing shopping list item, or tick it off.
 
     Use shopping_list_view first to find the item_id.
     """
@@ -1318,12 +1345,36 @@ def cmd_shopping_list_clear(
     list_id: int = typer.Option(
         1, "--list-id", "-l", help="Shopping list ID to clear (default 1)."
     ),
+    done_only: bool = typer.Option(
+        False, "--done-only", help="Remove only the items ticked off (default false)."
+    ),
 ) -> None:
-    """Remove ALL items from a shopping list. This cannot be undone."""
+    """Remove ALL items from a shopping list, or only those ticked off. This cannot be undone."""
 
     async def _inner():
         async with _client() as client:
-            return await shopping_list_clear(client, list_id)
+            return await shopping_list_clear(client, list_id, done_only)
+
+    _exec(_inner())
+
+
+@shopping_list_app.command("delete")
+def cmd_shopping_list_delete(
+    list_id: int = typer.Argument(
+        ..., help="Shopping list ID to delete, as catalog_list with shopping_lists shows it."
+    ),
+) -> None:
+    """Delete a shopping list with ALL items on it. This cannot be undone.
+
+    To keep the list and only empty it, use shopping_list_clear; to take one item off,
+    shopping_list_remove. List 1, Grocy's default list, cannot be deleted. When Grocy's stock
+    settings add products below their minimum to this list, choose another list there first,
+    or recipe_consume is refused afterwards.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await shopping_list_delete(client, list_id)
 
     _exec(_inner())
 
@@ -1350,7 +1401,7 @@ def cmd_shopping_list_add_below_min_stock(
 @shopping_list_app.command("set-amount")
 def cmd_shopping_list_set_amount(
     item_id: int = typer.Argument(..., help="The shopping list item ID (from shopping_list_view)."),
-    amount: float = typer.Argument(..., help="New quantity."),
+    amount: float = typer.Argument(..., help="New quantity, in the product's stock unit."),
 ) -> None:
     """Change the quantity for a shopping list item.
 
@@ -1455,9 +1506,10 @@ def cmd_recipe_details(
 ) -> None:
     """Show full details for a recipe: servings, ingredients and description.
 
-    Each ingredient has its amount, unit, note and position ID, which
-    recipe_remove_ingredient takes. The description comes last, unindented, as
-    recipe_update takes it back.
+    The amounts are for the base servings; the desired servings are those that
+    recipe_consume takes, and recipe_update sets both. Each ingredient has its amount, unit,
+    note and position ID, which recipe_remove_ingredient takes. The description comes last,
+    unindented, as recipe_update takes it back.
     """
     if _output_json:
 
@@ -1531,6 +1583,10 @@ def cmd_recipe_consume(
     ),
 ) -> None:
     """Consume stock for all ingredients of a recipe, as when it was cooked.
+
+    Takes the amounts for the desired servings set in the recipe, whatever the meal plan says:
+    recipe_details shows them, recipe_update sets them. A planned meal is not ticked off by
+    it; meal_plan_update does that.
 
     When an ingredient is short, nothing is consumed and the shortfall is listed, unless
     --allow-partial is set: Grocy itself deducts what is in stock of each ingredient and
@@ -1625,7 +1681,8 @@ def cmd_recipe_create(
         "-i",
         help=(
             'JSON array of ingredient objects. Each object should have "product_id" (integer) and '
-            '"amount" (number). Use stock_search to find product IDs. Example: \'[{"product_id": 1,'
+            '"amount" (number, in the product\'s stock unit). Use stock_search to find '
+            'product IDs. Example: \'[{"product_id": 1,'
             ' "amount": 2}, {"product_id": 5, "amount": 0.5}]\'.'
         ),
     ),
@@ -1639,6 +1696,14 @@ def cmd_recipe_create(
             ),
         ),
     ] = "markdown",
+    base_servings: float | None = typer.Option(
+        None,
+        "--base-servings",
+        help=(
+            "Number of servings that the ingredient amounts are for (default 1); Grocy takes it "
+            "for the desired servings too."
+        ),
+    ),
 ) -> None:
     """Create a new recipe in Grocy."""
     parsed = _json_array(ingredients, "--ingredients")
@@ -1646,7 +1711,12 @@ def cmd_recipe_create(
     async def _inner():
         async with _client() as client:
             return await recipe_create(
-                client, name, description, parsed or None, description_format
+                client,
+                name,
+                description,
+                parsed or None,
+                description_format,
+                base_servings=base_servings,
             )
 
     _exec(_inner())
@@ -1664,7 +1734,8 @@ def cmd_recipe_create_by_name(
         "-i",
         help=(
             'JSON array of ingredient objects. Each should have "product" (name or ID) and '
-            '"amount" (number). Example: \'[{"product": "Flour", "amount": 2}, {"product": '
+            '"amount" (number, in the product\'s stock unit). Example: '
+            '\'[{"product": "Flour", "amount": 2}, {"product": '
             '"Banana", "amount": 3}]\'.'
         ),
     ),
@@ -1678,6 +1749,14 @@ def cmd_recipe_create_by_name(
             ),
         ),
     ] = "markdown",
+    base_servings: float | None = typer.Option(
+        None,
+        "--base-servings",
+        help=(
+            "Number of servings that the ingredient amounts are for (default 1); Grocy takes it "
+            "for the desired servings too."
+        ),
+    ),
 ) -> None:
     """Create a recipe with ingredients specified by product name instead of ID.
 
@@ -1690,7 +1769,12 @@ def cmd_recipe_create_by_name(
     async def _inner():
         async with _client() as client:
             return await recipe_create_by_name(
-                client, name, description, parsed or None, description_format
+                client,
+                name,
+                description,
+                parsed or None,
+                description_format,
+                base_servings=base_servings,
             )
 
     _exec(_inner())
@@ -1750,12 +1834,37 @@ def cmd_recipe_update(
             ),
         ),
     ] = "markdown",
+    desired_servings: float | None = typer.Option(
+        None, "--desired-servings", help="New number of servings to cook (greater than 0)."
+    ),
+    base_servings: float | None = typer.Option(
+        None,
+        "--base-servings",
+        help=(
+            "New number of servings that the ingredient amounts are for (greater than 0); the"
+            " amounts and the desired servings stay as they are."
+        ),
+    ),
 ) -> None:
-    """Update a recipe's name or description."""
+    """Update a recipe's name, description or servings.
+
+    The amounts of the ingredients are for the base servings; Grocy scales them to the
+    desired servings, which recipe_consume, recipe_fulfillment and
+    recipe_add_to_shopping_list work with. Both stay as set until they are changed again,
+    also in Grocy itself.
+    """
 
     async def _inner():
         async with _client() as client:
-            return await recipe_update(client, recipe, name, description, description_format)
+            return await recipe_update(
+                client,
+                recipe,
+                name,
+                description,
+                description_format,
+                desired_servings=desired_servings,
+                base_servings=base_servings,
+            )
 
     _exec(_inner())
 
@@ -1767,7 +1876,13 @@ def cmd_recipe_add_ingredient(
         ..., help=('Exact product name (e.g. "Flour") or numeric product ID.')
     ),
     amount: float = typer.Option(
-        1.0, "--amount", "-a", help=("Quantity needed for the recipe (default 1).")
+        1.0,
+        "--amount",
+        "-a",
+        help=(
+            "Quantity needed for the recipe's base servings, in the product's stock unit "
+            "(default 1)."
+        ),
     ),
 ) -> None:
     """Add an ingredient to an existing recipe using the product name."""
@@ -1802,7 +1917,8 @@ def cmd_recipe_consume_preview(
     """Preview what stock would be consumed without actually consuming.
 
     Shows each ingredient, the amount needed, and whether there is
-    enough in stock. Use this before recipe_consume to verify.
+    enough in stock, for the desired servings set in the recipe, which recipe_update sets. Use
+    this before recipe_consume to verify.
     """
 
     async def _inner():
@@ -1980,7 +2096,7 @@ def cmd_product_create(
         help=("Optional default best-before days (-1 = never expires)."),
     ),
     min_stock_amount: float | None = typer.Option(
-        None, "--min-stock-amount", help="Optional minimum stock amount."
+        None, "--min-stock-amount", help="Optional minimum stock amount, in the stock unit."
     ),
     userfields: str | None = typer.Option(
         None,
@@ -2469,7 +2585,8 @@ def cmd_task_delete(
 def cmd_meal_plan_list() -> None:
     """List all meal plan entries sorted by date.
 
-    Shows scheduled meals with their dates, recipe or product names, and notes.
+    Shows scheduled meals with their dates, recipe or product names, servings and notes. A
+    meal that is ticked off is marked "(done)".
     """
     if _output_json:
 
@@ -2506,6 +2623,14 @@ def cmd_meal_plan_add(
         "--servings",
         help=("Servings to plan the recipe at; the recipe's base servings when omitted."),
     ),
+    section_id: int | None = typer.Option(
+        None,
+        "--section-id",
+        help=(
+            "Optional meal-plan section, such as breakfast, by the ID that catalog_list with "
+            "meal_plan_sections shows."
+        ),
+    ),
 ) -> None:
     """Add an entry to the meal plan.
 
@@ -2515,7 +2640,61 @@ def cmd_meal_plan_add(
 
     async def _inner():
         async with _client() as client:
-            return await meal_plan_add(client, day, recipe, note, type, servings)
+            return await meal_plan_add(
+                client, day, recipe, note, type, servings=servings, section_id=section_id
+            )
+
+    _exec(_inner())
+
+
+@meal_plan_app.command("update")
+def cmd_meal_plan_update(
+    entry_id: int = typer.Argument(
+        ..., help="The meal plan entry ID (from meal_plan_list output)."
+    ),
+    done: bool | None = typer.Option(
+        None, "--done/--no-done", help="Mark the meal as done or not done."
+    ),
+    servings: float | None = typer.Option(
+        None,
+        "--servings",
+        help=(
+            "New servings of a planned recipe (greater than 0); a note or a planned product has"
+            " none."
+        ),
+    ),
+    day: str | None = typer.Option(None, "--day", help="New date, YYYY-MM-DD."),
+    note: str | None = typer.Option(
+        None, "--note", "-n", help="New note; an empty text removes it."
+    ),
+    section_id: int | None = typer.Option(
+        None,
+        "--section-id",
+        help=(
+            "New meal-plan section, by the ID that catalog_list with meal_plan_sections shows; "
+            "-1 for none."
+        ),
+    ),
+) -> None:
+    """Tick off a planned meal, or change its servings, day, note or section.
+
+    Only the fields given change. meal_plan_add_to_shopping_list and
+    workflow_meal_plan_shopping_preview count every meal from today on that is not done, so
+    tick one off when it was cooked or eaten. That takes nothing from stock: recipe_consume
+    does, for the servings set in the recipe, not those planned here.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await meal_plan_update(
+                client,
+                entry_id,
+                done=done,
+                servings=servings,
+                day=day,
+                note=note,
+                section_id=section_id,
+            )
 
     _exec(_inner())
 
@@ -2581,10 +2760,18 @@ def cmd_meal_plan_summary(
         None, "--end-date", help=("Optional end date filter in YYYY-MM-DD format.")
     ),
     section_id: int | None = typer.Option(
-        None, "--section-id", help="Optional meal-plan section filter."
+        None,
+        "--section-id",
+        help=(
+            "Optional meal-plan section filter, by the ID that "
+            "catalog_list with meal_plan_sections shows."
+        ),
     ),
 ) -> None:
-    """Summarise the meal plan over a date range, with recipe, product and section names."""
+    """Summarise the meal plan over a date range, with recipe, product and section names.
+
+    Each entry also says whether it is done and for how many servings a recipe is planned.
+    """
     if _output_json:
 
         async def _inner_json():
@@ -3092,7 +3279,10 @@ def cmd_calendar_ical() -> None:
 
 @calendar_app.command("sharing-link")
 def cmd_calendar_sharing_link() -> None:
-    """Show the public link to Grocy's iCal calendar."""
+    """Give the public link to Grocy's iCal calendar, creating it when there is none.
+
+    Whoever has the link can read the calendar without logging in.
+    """
     if _output_json:
 
         async def _inner_json():
@@ -3117,7 +3307,13 @@ def cmd_file_download(
     group: str = typer.Argument(
         ..., help=("Grocy file group, e.g. productpictures or recipepictures.")
     ),
-    file_name: str = typer.Argument(..., help="File name as Grocy shows it."),
+    file_name: str = typer.Argument(
+        ...,
+        help=(
+            "File name as the record holds it, such as picture_file_name "
+            "in product_list or recipe_list."
+        ),
+    ),
     output: str | None = typer.Option(None, "--output", "-o", help="Optional output path."),
     force_picture: bool = typer.Option(
         False, "--force-picture", help=("Serve the file as a picture even if Grocy would not.")
@@ -3162,7 +3358,12 @@ def cmd_file_upload(
     file_name: str = typer.Argument(..., help="File name to store it under."),
     path: str = typer.Argument(..., help="Local file path to upload."),
 ) -> None:
-    """Upload a file for Grocy to store, e.g. a product picture."""
+    """Upload a file for Grocy to store, e.g. a product picture.
+
+    This only stores the file. It shows once its name is set in a record with entity_update:
+    picture_file_name of products or recipes, instruction_manual_file_name of equipment. A
+    name that is already taken in the group is refused.
+    """
     content_base64 = _read_file_base64(path)
     if _output_json:
 
@@ -3185,7 +3386,13 @@ def cmd_file_delete(
     group: str = typer.Argument(
         ..., help=("Grocy file group, e.g. productpictures or recipepictures.")
     ),
-    file_name: str = typer.Argument(..., help="File name as Grocy shows it."),
+    file_name: str = typer.Argument(
+        ...,
+        help=(
+            "File name as the record holds it, such as picture_file_name "
+            "in product_list or recipe_list."
+        ),
+    ),
 ) -> None:
     """Delete a file that Grocy stores."""
 
@@ -3265,12 +3472,16 @@ def cmd_print_battery_label(
 
 
 @print_app.command("shopping-list-thermal")
-def cmd_print_shopping_list_thermal() -> None:
-    """Print the shopping list on Grocy's thermal printer."""
+def cmd_print_shopping_list_thermal(
+    list_id: int = typer.Option(
+        1, "--list-id", "-l", help="Shopping list ID to print (default 1)."
+    ),
+) -> None:
+    """Print a shopping list on Grocy's thermal printer."""
 
     async def _inner():
         async with _client() as client:
-            return await print_shopping_list_thermal(client)
+            return await print_shopping_list_thermal(client, list_id)
 
     _exec(_inner())
 
@@ -3574,7 +3785,9 @@ def cmd_entity_update(
 
     Only the fields given in DATA change; other fields are left as-is. Read-only views
     such as 'stock' (listed by entity_list) cannot be updated; use the stock_* tools for
-    stock. A 'userfields' key is rejected: use entity_set_userfields for userfields.
+    stock. A 'userfields' key is rejected: use entity_set_userfields for userfields. Prefer
+    the update command of the entity's own group where there is one, such as
+    shopping_list_update for an item on a shopping list.
     """
     parsed = _json_object(data, "data")
 
@@ -3592,7 +3805,11 @@ def cmd_entity_delete(
         ..., help="The object ID to delete (use entity_list to find IDs)."
     ),
 ) -> None:
-    """Delete a Grocy entity object by its ID. This cannot be undone."""
+    """Delete a Grocy entity object by its ID. This cannot be undone.
+
+    Prefer the command of the entity's own group where there is one, such as task_delete,
+    shopping_list_remove or shopping_list_delete.
+    """
 
     async def _inner():
         async with _client() as client:
@@ -3720,7 +3937,8 @@ def cmd_workflow_stock_intake_apply(
     items: str = typer.Argument(
         ...,
         help=(
-            "JSON array of confirmed apply items, each with product_id and amount, and optionally "
+            "JSON array of confirmed apply items, each with product_id and amount (in the "
+            "product's stock unit), and optionally "
             "price (per stock unit), best_before_date and purchased_date (YYYY-MM-DD), "
             'location_id, shopping_location_id and note. Example: \'[{"product_id": 39, "amount": '
             '1, "price": 15.5}]\'.'
@@ -3763,7 +3981,8 @@ def cmd_workflow_stock_apply(
             "(optional, as for stock_inventory: opened_amount, price, best_before_date, location or "
             "location_id, purchased_date, shopping_location or shopping_location_id, note) "
             '{"action": "transfer", "product": "Milk", "amount": 1, "to_location": "Freezer", '
-            '"from_location": "Fridge"}  (from_location optional) Locations and stores are given '
+            '"from_location": "Fridge"}  (from_location optional) Amounts are in '
+            "the product's stock unit. Locations and stores are given "
             "by name or ID too. At most 100 actions."
         ),
     ),
@@ -3797,7 +4016,10 @@ def cmd_workflow_stock_apply(
 def cmd_workflow_shopping_reconcile_preview(
     items: str = typer.Argument(
         ...,
-        help="JSON array of confirmed apply items, each with product_id and amount.",
+        help=(
+            "JSON array of confirmed apply items, each with product_id and amount (in the "
+            "product's stock unit)."
+        ),
     ),
     list_id: int = typer.Option(
         1, "--list-id", "-l", help="Shopping list ID to reconcile against."

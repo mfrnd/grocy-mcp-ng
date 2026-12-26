@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `shopping_list_delete` deletes a shopping list with the items on it, which took `entity_delete`
+  before, and `done_only` of `shopping_list_clear` removes only the items that are ticked off. List
+  1, Grocy's default list, cannot be deleted, as in Grocy's web interface. `shopping_list_view`
+  says how to see, create and rename the lists
+- `meal_plan_update` ticks off a planned meal or changes its servings, day, note or section, which
+  took `entity_update` before, and `meal_plan_add` takes a `section_id`. A cooked meal that is not
+  ticked off keeps counting for the shopping list
+- `recipe_create` and `recipe_create_by_name` take `base_servings`, the servings that the amounts
+  are for, and `recipe_update` sets `desired_servings` and `base_servings`
+- `print_shopping_list_thermal` takes a `list_id`; it could only print list 1
+
+### Changed
+
+- `shopping_list_view` shows which items are ticked off, with "(done)" after the name, and so does
+  the reply of `shopping_list_add` when `skip_if_present` finds one. The description of
+  `shopping_list_update` says how to tick one off, `{"done": 1}`, which it could do all along: an
+  agent had to know, or took `entity_update`, which reaches far more than the list and now names
+  `shopping_list_update`. A `done` that is neither 1 nor 0 is refused, as Grocy would store it but
+  not count it
+- The toolsets `stock`, `shopping-list` and `meal-plan` also offer `catalog_list`, which gives the
+  IDs of stores, shopping lists and meal plan sections
+- `meal_plan_list`, `grocy meal-plan summary` and `grocy calendar summary` show for how many
+  servings a recipe is planned and mark the meals that are done
+- `recipe_details` shows the desired servings, which `recipe_consume` takes, beside the base
+  servings
+- The descriptions say what an agent could not know: that amounts are in the product's stock unit,
+  that `file_upload` does not yet attach a picture to its product or recipe, and that
+  `calendar_sharing_link` creates the link when there is none
+
+### Fixed
+
+- `shopping_list_clear` refuses a list ID of 0, for which Grocy cleared list 1
+
 ## [0.8.1] - 2026-12-26
 
 ### Changed
