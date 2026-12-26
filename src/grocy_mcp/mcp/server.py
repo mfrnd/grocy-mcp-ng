@@ -2315,11 +2315,13 @@ def create_mcp_server(
         type: str = "",
         servings: float | None = None,
         section_id: int | None = None,
+        product: NameOrId | None = None,
+        product_amount: float | None = None,
     ) -> str:
         """Add an entry to the meal plan.
 
-        Either specify a recipe or a free-text note (or both). A recipe is planned at
-        `servings`, or at its base servings, as Grocy's own form plans it.
+        Specify a recipe, a product or a free-text note; a note can also go with either. A
+        recipe is planned at `servings`, or at its base servings, as Grocy's own form plans it.
 
         Args:
             day: Date in YYYY-MM-DD format (e.g. "2026-04-05").
@@ -2331,10 +2333,21 @@ def create_mcp_server(
                 omitted.
             section_id: Optional meal-plan section, such as breakfast, by the ID that
                 catalog_list with meal_plan_sections shows.
+            product: Optional name or ID of a product to plan instead of a recipe; needs
+                `product_amount`.
+            product_amount: How much of `product`, in its stock unit.
         """
         async with _get_client() as client:
             return await meal_plan_add(
-                client, day, recipe, note, type, servings=servings, section_id=section_id
+                client,
+                day,
+                recipe,
+                note,
+                type,
+                servings=servings,
+                section_id=section_id,
+                product=product,
+                product_amount=product_amount,
             )
 
     @tool(IDEMPOTENT)
@@ -2345,8 +2358,9 @@ def create_mcp_server(
         day: str | None = None,
         note: str | None = None,
         section_id: int | None = None,
+        product_amount: float | None = None,
     ) -> str:
-        """Tick off a planned meal, or change its servings, day, note or section.
+        """Tick off a planned meal, or change its servings, amount, day, note or section.
 
         Only the fields given change. meal_plan_add_to_shopping_list and
         workflow_meal_plan_shopping_preview count every meal from today on that is not done, so
@@ -2362,6 +2376,8 @@ def create_mcp_server(
             note: New note; an empty text removes it.
             section_id: New meal-plan section, by the ID that catalog_list with
                 meal_plan_sections shows; -1 for none.
+            product_amount: New amount of a planned product, in its stock unit (greater than
+                0).
         """
         async with _get_client() as client:
             return await meal_plan_update(
@@ -2372,6 +2388,7 @@ def create_mcp_server(
                 day=day,
                 note=note,
                 section_id=section_id,
+                product_amount=product_amount,
             )
 
     @tool(IDEMPOTENT)

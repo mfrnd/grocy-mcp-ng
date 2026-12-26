@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   amount, and how the stock is checked
 - `recipe_update` sets the product a recipe makes, its picture and whether shopping lists count for
   it
+- `meal_plan_add` plans a product, and `meal_plan_update` changes its amount
 
 ### Changed
 
@@ -68,8 +69,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `task_create`, `chore_create`, `location_create`, `battery_create` and `battery_update` refuse a
   blank name, which Grocy would store, and drop spaces around a name
 - `battery_details` says when a battery is retired
+- `recipe_details` shows the recipes that are included, the product a recipe makes, its picture and
+  the group and stock settings of each ingredient. `product_details` shows the picture, and
+  `meal_plan_list` the amount of a planned product
 - The toolset `product` also offers `catalog_list` and `catalog_create`, for stores and unit
   conversions, and so does `stock`. These two, `recipe` and `equipment` offer `file_upload`
+- `recipe_add_ingredient` and `meal_plan_add` refuse a recipe ID that does not exist, for which
+  Grocy stored the record all the same
+- `meal_plan_add` refuses a `type` that does not fit what is planned
 
 ### Fixed
 

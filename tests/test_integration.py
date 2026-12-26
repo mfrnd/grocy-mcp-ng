@@ -755,3 +755,17 @@ async def test_a_recipe_books_the_product_it_makes_until_that_is_cleared(grocy):
     assert sum((await _held(grocy, "Eggs")).values()) == before - used + 1
     await recipes.recipe_update(grocy, recipe, clear=["product"])
     assert "Makes:" not in await recipes.recipe_details(grocy, recipe)
+
+
+async def test_a_planned_product_shows_and_counts_for_the_shopping_list(grocy):
+    day = (await grocy.get_local_time()).date().isoformat()
+    await meal_plan.meal_plan_add(grocy, day, product="Rice", product_amount=5000)
+    line = next(
+        row for row in (await meal_plan.meal_plan_list(grocy)).splitlines() if "Rice" in row
+    )
+    assert "(product) — Rice, 5000 in its stock unit" in line
+    await shopping.shopping_list_clear(grocy, 1)
+    await meal_plan.meal_plan_add_to_shopping_list(grocy)
+    rice = (await _by_name(grocy, "products"))["Rice"]["id"]
+    listed = await grocy.get_objects("shopping_list")
+    assert rice in {row["product_id"] for row in listed}

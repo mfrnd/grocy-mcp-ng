@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date, timedelta
 
 from grocy_mcp.client import GrocyClient
-from grocy_mcp.core.resolve import resolve_recipe
+from grocy_mcp.core.resolve import resolve_product, resolve_recipe
 from grocy_mcp.core.shopping_needs import (
     RERUN,
     Household,
@@ -53,6 +54,11 @@ def _servings_text(servings: float) -> str:
     return f"{format_amount(servings)} {'serving' if servings == 1 else 'servings'}"
 
 
+def _require_amount(product_amount: float | None) -> None:
+    if product_amount is not None and not (math.isfinite(product_amount) and product_amount > 0):
+        raise GrocyValidationError("product_amount must be more than 0.")
+
+
 async def _require_section(client: GrocyClient, section_id: int) -> None:
     """Refuse a section that Grocy does not have, as Grocy would store it all the same."""
     sections = {int(section["id"]) for section in await client.get_objects("meal_plan_sections")}
@@ -64,9 +70,12 @@ async def _require_section(client: GrocyClient, section_id: int) -> None:
 
 
 def meal_state(entry: dict) -> str:
-    """What follows the name of a planned meal: a recipe's servings, and whether it is done."""
-    servings = entry.get("recipe_servings") if entry.get("type") == "recipe" else None
-    text = f", {_servings_text(servings)}" if servings is not None else ""
+    """What follows the name of a planned meal: how much of it, and whether it is done."""
+    text = ""
+    if entry.get("type") == "recipe" and entry.get("recipe_servings") is not None:
+        text = f", {_servings_text(entry['recipe_servings'])}"
+    elif entry.get("type") == "product" and entry.get("product_amount") is not None:
+        text = f", {format_amount(entry['product_amount'])} in its stock unit"
     return text + (" (done)" if is_truthy_value(entry.get("done")) else "")
 
 
@@ -117,18 +126,28 @@ async def meal_plan_add(
     type: str = "",
     servings: float | None = None,
     section_id: int | None = None,
+    product: str | None = None,
+    product_amount: float | None = None,
 ) -> str:
     """Add an entry to the meal plan.
 
     A recipe is planned at `servings`, or at its base servings as Grocy's own form does;
     Grocy stores 1 serving when none is given. A note has no servings.
     """
+    if recipe is not None and product is not None:
+        raise GrocyValidationError("Plan either a recipe or a product; add two entries for both.")
+    if (product is None) != (product_amount is None):
+        raise GrocyValidationError("product and product_amount go together.")
+    _require_amount(product_amount)
+    kind = "recipe" if recipe is not None else "product" if product is not None else "note"
+    if type not in ("", kind):
+        raise GrocyValidationError(f"type is '{type}', but what is given makes it a {kind}.")
     require_dates(day=day)
     if servings is not None and recipe is None:
         raise GrocyValidationError("servings needs a recipe: a note has no servings.")
     if servings is not None and servings <= 0:
         raise GrocyValidationError("servings must be more than 0.")
-    data: dict = {"day": day}
+    data: dict = {"day": day, "type": kind}
     if section_id is not None:
         await _require_section(client, section_id)
         data["section_id"] = section_id
@@ -136,18 +155,26 @@ async def meal_plan_add(
     if recipe is not None:
         recipe_id = await resolve_recipe(client, recipe)
         data["recipe_id"] = recipe_id
-        data["type"] = type or "recipe"
+        planned_recipe = await client.get_recipe(recipe_id)
         if servings is None:
-            servings = float((await client.get_recipe(recipe_id)).get("base_servings") or 1)
+            servings = float(planned_recipe.get("base_servings") or 1)
         data["recipe_servings"] = servings
-    else:
-        data["type"] = type or "note"
+    elif product is not None:
+        planned = await client.get_object("products", await resolve_product(client, product))
+        data["product_id"] = planned["id"]
+        data["product_amount"] = product_amount
+        data["product_qu_id"] = planned["qu_id_stock"]
 
     if note:
         data["note"] = note
 
     entry_id = await client.create_object("meal_plan", data)
-    label = f"recipe '{recipe}' ({_servings_text(servings or 1)})" if recipe else f"note '{note}'"
+    if recipe:
+        label = f"recipe '{recipe}' ({_servings_text(servings or 1)})"
+    elif product_amount is not None:
+        label = f"product '{product}' ({format_amount(product_amount)} in its stock unit)"
+    else:
+        label = f"note '{note}'"
     return f"Meal plan entry added for {day}: {label} (ID {entry_id})."
 
 
@@ -159,6 +186,7 @@ async def meal_plan_update(
     day: str | None = None,
     note: str | None = None,
     section_id: int | None = None,
+    product_amount: float | None = None,
 ) -> str:
     """Change the fields given of a meal plan entry, such as whether it is done."""
     require_dates(day=day)
@@ -179,6 +207,16 @@ async def meal_plan_update(
             )
         data["recipe_servings"] = servings
         changes.append(_servings_text(servings))
+    if product_amount is not None:
+        _require_amount(product_amount)
+        kind = (await client.get_object("meal_plan", entry_id)).get("type")
+        if kind != "product":
+            raise GrocyValidationError(
+                f"Meal plan entry {entry_id} is a {kind}: only a planned product has a "
+                "product_amount. Nothing was changed."
+            )
+        data["product_amount"] = product_amount
+        changes.append(f"product_amount {format_amount(product_amount)}")
     if day is not None:
         data["day"] = day
         changes.append(f"planned for {day}")

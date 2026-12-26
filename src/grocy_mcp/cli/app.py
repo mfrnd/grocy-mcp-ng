@@ -3444,17 +3444,35 @@ def cmd_meal_plan_add(
             "meal_plan_sections shows."
         ),
     ),
+    product: str | None = typer.Option(
+        None,
+        "--product",
+        help=(
+            "Optional name or ID of a product to plan instead of a recipe; needs --product-amount."
+        ),
+    ),
+    product_amount: float | None = typer.Option(
+        None, "--product-amount", help="How much of --product, in its stock unit."
+    ),
 ) -> None:
     """Add an entry to the meal plan.
 
-    Either specify a recipe or a free-text note (or both). A recipe is planned at
-    --servings, or at its base servings, as Grocy's own form plans it.
+    Specify a recipe, a product or a free-text note; a note can also go with either. A recipe
+    is planned at --servings, or at its base servings, as Grocy's own form plans it.
     """
 
     async def _inner():
         async with _client() as client:
             return await meal_plan_add(
-                client, day, recipe, note, type, servings=servings, section_id=section_id
+                client,
+                day,
+                recipe,
+                note,
+                type,
+                servings=servings,
+                section_id=section_id,
+                product=product,
+                product_amount=product_amount,
             )
 
     _exec(_inner())
@@ -3488,8 +3506,13 @@ def cmd_meal_plan_update(
             "-1 for none."
         ),
     ),
+    product_amount: float | None = typer.Option(
+        None,
+        "--product-amount",
+        help="New amount of a planned product, in its stock unit (greater than 0).",
+    ),
 ) -> None:
-    """Tick off a planned meal, or change its servings, day, note or section.
+    """Tick off a planned meal, or change its servings, amount, day, note or section.
 
     Only the fields given change. meal_plan_add_to_shopping_list and
     workflow_meal_plan_shopping_preview count every meal from today on that is not done, so
@@ -3507,6 +3530,7 @@ def cmd_meal_plan_update(
                 day=day,
                 note=note,
                 section_id=section_id,
+                product_amount=product_amount,
             )
 
     _exec(_inner())
