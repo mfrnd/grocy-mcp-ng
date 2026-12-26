@@ -23,7 +23,7 @@ config folder keep the original's names.
 - **Build System**: Hatchling
 - **Test Framework**: pytest + pytest-asyncio + respx (HTTP mocking)
 - **Linter/Formatter**: Ruff
-- **Type checker**: mypy (`[tool.mypy]` in pyproject.toml; checks src, tests, testbed and tools)
+- **Type checker**: mypy (`[tool.mypy]` in pyproject.toml; checks src, tests and testbed)
 
 ## Repository Structure
 
@@ -37,8 +37,6 @@ Read the tree itself for what exists; this is only where things go.
 - `src/grocy_mcp/mcp/server.py`: the FastMCP server and its tools
 - `src/grocy_mcp/cli/app.py`: the Typer CLI with its command groups
 - `tests/`: `test_<module>.py` per module, shared fixtures in `conftest.py`
-- `tools/`: scripts for the `codeql` workflow and the gate's lint (what is uploaded to code
-  scanning, its verdict, the review and the lint of suppression comments), tested in `tests/tools/`
 - `testbed/`: end-to-end workflow validation against a disposable Grocy (see `testbed/README.md`)
 - `docs/`: user documentation the README links to (usage, workflows and their JSON contracts,
   container image, troubleshooting)
@@ -50,14 +48,14 @@ Read the tree itself for what exists; this is only where things go.
 uv sync --locked --extra dev
 
 # The checks to run before pushing: lint, format, types, suppression comments, tests
-uv run --locked ruff check src tests tools testbed
-uv run --locked ruff format --check src tests tools testbed
+uv run --locked ruff check src tests testbed
+uv run --locked ruff format --check src tests testbed
 uv run --locked mypy
-uv run --locked python tools/suppressions.py
+uv run --locked suppression-review lint
 uv run --locked pytest -n 8
 
 # Apply the formatter
-uv run --locked ruff format src tests tools testbed
+uv run --locked ruff format src tests testbed
 
 # Run a specific test file
 uv run --locked pytest tests/test_stock.py -v
@@ -194,9 +192,10 @@ Areas Grocy covers that have no first-class tools are reached through the generi
 - **Checks**: every change reaches `main` through a pull request whose `gate passed` check is
   green. Run the checks above before pushing.
 - **Code scanning**: the `code scanning passed` check of the `codeql` workflow fails on any CodeQL
-  finding that nothing suppresses. Fix a finding, or suppress it with a comment of its own
-  directly above its line, `# codeql[py/rule-id] reason`; a suppression in a pull request gets a
-  review thread to resolve. A finding in a workflow cannot be suppressed and is fixed.
+  finding that nothing suppresses, and on a suppression that suppresses nothing. Fix a finding, or
+  suppress it with a comment of its own directly above its line, `# codeql[py/rule-id] reason`; the
+  `suppressions reviewed` check opens a review thread to resolve on every suppression that a pull
+  request adds or takes away. A finding in a workflow cannot be suppressed and is fixed.
   [CONTRIBUTING.md](./CONTRIBUTING.md#code-scanning) has the details.
 - **Merging**: with a merge commit, on a branch rebased onto `main` (`git rebase main`, then
   force-push). Never squash, never use "Update branch", and leave the merging to the maintainer.
@@ -231,5 +230,4 @@ Defined in `pyproject.toml`:
 ## Dependencies
 
 **Runtime**: fastmcp, httpx, typer, pydantic, platformdirs, tzdata, markdownify, markdown-it-py
-**Dev**: pytest, pytest-asyncio, pytest-xdist, respx, dulwich, ruff, mypy, tree-sitter,
-tree-sitter-python
+**Dev**: pytest, pytest-asyncio, pytest-xdist, respx, ruff, mypy, suppression-review

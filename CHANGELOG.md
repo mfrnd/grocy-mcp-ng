@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The check of CodeQL suppressions comes from
+  [suppression-review](https://github.com/mfrnd/suppression-review), and the scripts in `tools/` are
+  gone. `uv run --locked suppression-review lint` takes the place of
+  `uv run --locked python tools/suppressions.py`. A pull request from a fork that adds, changes or
+  removes a suppression gets its review threads like any other, where the check failed before; the
+  new check `suppressions reviewed` opens them. The threads name the rule and the reason, and no
+  longer the severity and CodeQL's message
+- The check `code scanning passed` fails on a suppression under which CodeQL finds nothing. It only
+  warned before
+
 ## [0.8.0] - 2026-12-26
 
 Five breaking changes, the first three under Changed and the others under Fixed:

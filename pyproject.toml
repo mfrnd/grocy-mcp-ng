@@ -39,20 +39,15 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    # Only the tests of `tools/suppression_review.py` use it, to write their git repositories.
-    "dulwich>=1.2.22",
     "mypy>=2.5.0",
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
     "pytest-xdist>=3.9.0",
     "respx>=0.22",
     "ruff>=0.17.4",
-    # Only `tools/suppressions.py` reads them: a grammar of Python, the one language here that
-    # CodeQL takes suppressions in, so that a comment is found where the language has one and
-    # never inside a string. tree-sitter and the floors come from `mfrnd/KeePassGate`, where the
-    # tools were written.
-    "tree-sitter>=0.26",
-    "tree-sitter-python>=0.25",
+    # The lint of the comments that suppress a CodeQL finding. codeql.yml and suppressions.yml use
+    # the actions of the same repository, pinned by commit there.
+    "suppression-review>=0.1.0",
 ]
 
 # Tools, not dependencies of the package: locked so that Dependabot moves them with the rest of
@@ -96,20 +91,13 @@ replacement = '](https://github.com/mfrnd/grocy-mcp-ng/blob/main/\1)'
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-# Where first-party imports are looked for: the defaults, and `tools`, whose scripts import each
-# other by name.
-src = [".", "src", "tools"]
 
 [tool.mypy]
 python_version = "3.12"
-files = ["src", "tests", "testbed", "tools"]
-# The tools are scripts rather than a package, and import each other by name.
-mypy_path = "tools"
+files = ["src", "tests", "testbed"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 addopts = "--strict-markers -m 'not live'"
 markers = ["live: needs the Grocy of the testbed and writes into it; run with `-m live`"]
-# The tools are scripts rather than a package, so their tests import them from where they are.
-pythonpath = ["tools"]
