@@ -86,6 +86,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `shopping_list_clear` refuses a list ID of 0, for which Grocy cleared list 1
 - `battery_list` no longer lists the inactive batteries when there is no active one
+- The check `suppressions reviewed` no longer fails now and then with `Directory not empty`, which
+  was a fault of `suppression-review` 0.1.0
 
 ## [0.8.1] - 2026-12-26
 
