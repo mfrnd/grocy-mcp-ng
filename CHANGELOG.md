@@ -5,7 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.0] - 2026-12-27
+
+Four breaking changes, each under Changed. Calls that stored something unusable are errors now:
+
+- `recipe_add_ingredient` with the ID of a recipe that does not exist, and `meal_plan_add` with one
+  and `servings`.
+- `meal_plan_add` with a `type` that does not fit what is planned.
+- `shopping_list_update` with a `done` that is neither 1 nor 0.
+- `task_create`, `chore_create`, `location_create`, `battery_create`, `battery_update`,
+  `recipe_create`, `recipe_create_by_name`, `recipe_update`, `equipment_create` and
+  `equipment_update` with a blank name.
 
 ### Added
 
@@ -50,8 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the reply of `shopping_list_add` when `skip_if_present` finds one. The description of
   `shopping_list_update` says how to tick one off, `{"done": 1}`, which it could do all along: an
   agent had to know, or took `entity_update`, which reaches far more than the list and now names
-  `shopping_list_update`. A `done` that is neither 1 nor 0 is refused, as Grocy would store it but
-  not count it
+  `shopping_list_update`
+- **Breaking: `done` of a shopping list item is 1 or 0**: `shopping_list_update` passed any value on,
+  such as 2, and Grocy stored it but did not count the item as ticked off. Any other value is
+  refused now; true and false are taken as 1 and 0
 - The toolsets `stock`, `shopping-list` and `meal-plan` also offer `catalog_list`, which gives the
   IDs of stores, shopping lists and meal plan sections
 - `meal_plan_list`, `grocy meal-plan summary` and `grocy calendar summary` show for how many
@@ -67,9 +79,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chore_list` and `chore_overdue` say whose turn it is, and `chore_overdue` gives the IDs
 - `chore_undo` says when the chore is due then, as Grocy keeps the later date of a weekly chore
 - `location_list` marks the locations that are inactive
-- `task_create`, `chore_create`, `location_create`, `battery_create` and `battery_update` refuse a
-  blank name, which Grocy would store, and drop spaces around a name. So do `recipe_create`,
-  `recipe_create_by_name`, `equipment_create` and `equipment_update`
+- **Breaking: a blank name is refused**: `task_create`, `chore_create`, `location_create`,
+  `battery_create`, `battery_update`, `recipe_create`, `recipe_create_by_name`, `recipe_update`,
+  `equipment_create` and `equipment_update`, and their commands, passed one on, and Grocy stored it.
+  They also drop spaces around a name now
 - `battery_details` says when a battery is retired
 - `recipe_details` shows the recipes that are included, the product a recipe makes, its picture and
   the group and stock settings of each ingredient. `product_details` shows the picture, and
@@ -78,9 +91,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what they do not check
 - The toolset `product` also offers `catalog_list` and `catalog_create`, for stores and unit
   conversions, and so does `stock`. These two, `recipe` and `equipment` offer `file_upload`
-- `recipe_add_ingredient` and `meal_plan_add` refuse a recipe ID that does not exist, for which
-  Grocy stored the record all the same
-- `meal_plan_add` refuses a `type` that does not fit what is planned
+- **Breaking: an ingredient or a planned meal needs a recipe that exists**: Grocy stored an
+  ingredient for an unknown recipe ID all the same, and a planned meal too when `servings` was
+  given. `recipe_add_ingredient` and `meal_plan_add`, and their commands, now refuse such an ID. An
+  ingredient's `amount` below 0 is refused too
+- **Breaking: the `type` of a planned meal must fit it**: `meal_plan_add` stored any `type`, such as
+  "recipe" for a note. One that does not fit what is given is refused now; without `type`, the tool
+  works it out, as before
 
 ### Fixed
 
