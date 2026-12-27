@@ -103,6 +103,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: mfrnd/suppression-review/judge@ccd390fd75c706e95773d615f6fd158f8674f06e # v0.1.0
+      - uses: mfrnd/suppression-review/judge@dc6908e1e71112c004d6249394fe7cdb2639bd8a # v0.1.1
         with:
           analysis: ${{ needs.analyze.result }}
