@@ -212,10 +212,10 @@ shopping_list_app = typer.Typer(
 recipe_app = typer.Typer(
     help="Recipes: view, check against stock, cook, put on a list, create and edit."
 )
-product_app = typer.Typer(help="Products: list, details, create, copy and merge.")
-chore_app = typer.Typer(help="Chores: list, mark done, undo and create.")
-location_app = typer.Typer(help="Storage locations: list and create.")
-task_app = typer.Typer(help="Tasks: list, create, complete, undo and delete.")
+product_app = typer.Typer(help="Products: list, details, create, change, copy and merge.")
+chore_app = typer.Typer(help="Chores: list, details, mark done, undo, create and change.")
+location_app = typer.Typer(help="Storage locations: list, create and change.")
+task_app = typer.Typer(help="Tasks: list, create, change, complete, undo and delete.")
 meal_plan_app = typer.Typer(
     help="The meal plan: list, add, change and remove meals, and shop for them."
 )
