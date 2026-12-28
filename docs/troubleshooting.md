@@ -1,8 +1,8 @@
 # Troubleshooting
 
 **"Grocy URL not configured"**
-Set `GROCY_URL` via environment variable, config file, or `--url` flag. The URL
-should be the base URL of the Grocy instance (e.g. `https://grocy.example.com`),
+Give `--url` (`grocy`) or `--grocy-url` (`grocy-mcp`), or set `GROCY_URL` or `url` in the config
+file. The URL should be the base URL of the Grocy instance (e.g. `https://grocy.example.com`),
 not the API endpoint.
 
 **"The Grocy URL is not valid"**
@@ -16,8 +16,8 @@ shows what the file holds.
 **"Grocy refused the API key (401)"**
 The API key is invalid or expired. Generate a new one in Grocy under
 Settings → Manage API keys. Pass it via `GROCY_API_KEY`, `GROCY_API_KEY_FILE`, config file, or
-`--api-key`. The first of `--api-key`, the environment and the config file wins; the MCP server
-logs at start which one it used (`grocy-mcp: Grocy API key from ...` on stderr), never the key.
+`--api-key` (`grocy` only). The first of `--api-key`, the environment and the config file wins; the
+MCP server logs at start which one it used (`..., key from ...` on stderr), never the key.
 
 **"Grocy refused the API key (401)" with Grocy 4.7.0 under a path prefix**
 Grocy 4.7.0 ignores every API key when it runs under a path prefix (e.g.
@@ -32,7 +32,7 @@ the minimum version. Updating Grocy makes it work without restarting grocy-mcp.
 Over stdio and with `--auth shared`, the server checks the API key against Grocy before it
 answers a client, and exits
 with one line on stderr when the check fails: the key is missing, Grocy refused it (the line
-names its source, e.g. `GROCY_API_KEY_FILE`), or Grocy cannot be reached at `GROCY_URL`. On
+names its source, e.g. `GROCY_API_KEY_FILE`), or Grocy cannot be reached at its URL. On
 success it logs the Grocy user and version instead (`grocy-mcp: Connected to Grocy ...`). A key
 revoked while the server runs does not stop it; each tool call then reports the refusal.
 
@@ -115,5 +115,6 @@ name was given. Give the ID shown in the error message.
 
 **MCP server not connecting in Claude Desktop**
 Make sure the `command` in the MCP config points to the `grocy-mcp` executable
-and that `GROCY_URL` and `GROCY_API_KEY` are set in the `env` block. Check
+and that it has the URL (`--grocy-url` in `args`, or `GROCY_URL` in the `env` block) and
+the API key (`GROCY_API_KEY` or `GROCY_API_KEY_FILE` in the `env` block). Check
 Claude Desktop logs for error details.

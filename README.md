@@ -91,8 +91,11 @@ api_key = "grocy-api-key-here"
 | macOS | `~/Library/Application Support/grocy-mcp/config.toml` |
 | Windows | `grocy-mcp\config.toml` in the user's config directory, as `platformdirs` gives it |
 
-Command-line arguments (`--url`, `--api-key` on `grocy`) take precedence over environment
-variables, and those over the config file.
+Command-line arguments take precedence over environment variables, and those over the config file.
+The URL is `--url` on `grocy` and `--grocy-url` on `grocy-mcp`, whose `--host`, `--port` and
+`--path` are the server's own address. Only `grocy` takes `--api-key`: other users of a machine can
+often see the arguments of a running process, and the server keeps running. A URL that holds a
+password belongs in `GROCY_URL` or the config file for the same reason.
 
 ## Use with an MCP client
 
@@ -104,9 +107,8 @@ client's MCP configuration:
   "mcpServers": {
     "grocy": {
       "command": "grocy-mcp",
-      "args": ["--transport", "stdio"],
+      "args": ["--transport", "stdio", "--grocy-url", "https://grocy.example.com"],
       "env": {
-        "GROCY_URL": "https://grocy.example.com",
         "GROCY_API_KEY_FILE": "/path/to/grocy-api-key"
       }
     }
@@ -123,9 +125,10 @@ For a client that connects over the network, run the server with the HTTP transp
 `--auth` mode, which the HTTP transport requires:
 
 ```bash
-GROCY_URL="https://grocy.example.com" grocy-mcp --transport streamable-http --auth passthrough \
-  --port 8000 --path /mcp
+grocy-mcp --grocy-url https://grocy.example.com --transport streamable-http --auth passthrough
 ```
+
+It listens on `http://127.0.0.1:8000/mcp`; `--host`, `--port` and `--path` change that.
 
 | `--auth` | Who reaches Grocy | Key held by the server |
 | --- | --- | --- |

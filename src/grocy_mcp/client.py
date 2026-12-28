@@ -291,7 +291,7 @@ class GrocyClient:
             raise GrocyServerError(
                 f"Grocy answered {resp.status_code} with a redirect to "
                 f"{resp.headers.get('location', '?')}, so the request was not executed. Check "
-                "GROCY_URL (http vs https, path prefix) and any login proxy in front of Grocy."
+                "the Grocy URL (http vs https, path prefix) and any login proxy in front of Grocy."
             )
         body = resp.text
         match resp.status_code:

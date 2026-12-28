@@ -207,6 +207,10 @@ async def _check_key(config: Config) -> str:
     )
 
 
+# The Grocy URL from `--grocy-url`, or None for `GROCY_URL` or the config file.
+_url_option: str | None = None
+
+
 def _check_key_at_start() -> None:
     """Refuse to start unless the configured key works: over stdio and with `--auth shared`.
 
@@ -215,7 +219,7 @@ def _check_key_at_start() -> None:
     server whose every tool fails. The line names the key's source, never the key.
     """
     try:
-        config = load_config()
+        config = load_config(_url_option)
     except ValueError as e:
         raise SystemExit(f"grocy-mcp: {e}") from None
     try:
@@ -279,7 +283,7 @@ def _check_passthrough_start() -> str:
                 "grocy-mcp: --auth passthrough holds no Grocy API key, but one is set in "
                 f"{', '.join(sources)}. Remove it; each caller sends its own key as a Bearer token."
             )
-        url = load_url()
+        url = load_url(_url_option)
     except ValueError as e:
         raise SystemExit(f"grocy-mcp: {e}") from None
     _log.info(
@@ -298,10 +302,10 @@ async def _get_client() -> AsyncIterator[GrocyClient]:
     """
     caller = get_access_token()
     if caller is not None:
-        async with GrocyClient(load_url(), caller.token) as client:
+        async with GrocyClient(load_url(_url_option), caller.token) as client:
             yield client
         return
-    config = load_config()
+    config = load_config(_url_option)
     async with GrocyClient(config.url, config.api_key) as client:
         yield client
 
@@ -3243,6 +3247,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Grocy MCP server")
     parser.add_argument("--version", action="version", version=f"grocy-mcp-ng {__version__}")
     parser.add_argument(
+        "--grocy-url",
+        help="Grocy instance URL, such as https://grocy.example.com (also GROCY_URL or the config "
+        "file)",
+    )
+    parser.add_argument(
         "--transport",
         choices=["stdio", "streamable-http"],
         default="stdio",
@@ -3290,6 +3299,8 @@ def main() -> None:
         f"Toolsets: {', '.join(TOOLSETS)}. System information and discovery are always on.",
     )
     args = parser.parse_args()
+    global _url_option
+    _url_option = args.grocy_url
     auth = args.auth or os.environ.get("GROCY_MCP_AUTH") or None
     try:
         toolsets = parse_toolsets(

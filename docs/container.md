@@ -41,8 +41,8 @@ build checks.
 
 No `command:` is needed; the default is
 `grocy-mcp --transport streamable-http --auth passthrough --host 0.0.0.0 --port 8000 --path /mcp`.
-Pass other arguments as the `command:` to change it, or use `--entrypoint grocy` to run the CLI
-instead.
+Arguments given as the `command:` replace all of these, so repeat the ones to keep. Use
+`--entrypoint grocy` to run the CLI instead.
 
 The container takes a request for any host name until `GROCY_MCP_ALLOWED_HOSTS` names those its
 clients use, such as `GROCY_MCP_ALLOWED_HOSTS=grocy.example.com` behind a reverse proxy; then a

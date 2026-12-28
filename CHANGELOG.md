@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `grocy-mcp --grocy-url` gives the server the address of Grocy, as `grocy --url` does for the
+  command line. It takes precedence over `GROCY_URL` and the config file, and works in every shell
+
 ### Fixed
 
 - The check `code scanning passed` covers the whole code of a pull request, as documented. CodeQL's

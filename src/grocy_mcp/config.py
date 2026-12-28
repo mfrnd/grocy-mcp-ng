@@ -55,8 +55,8 @@ def _checked_url(value: object) -> str:
     """
     if not value:
         raise GrocyConfigError(
-            "Grocy URL not configured. Set the GROCY_URL environment variable "
-            "or add url to the config file."
+            "Grocy URL not configured. Give --url (grocy) or --grocy-url (grocy-mcp), set the "
+            "GROCY_URL environment variable or add url to the config file."
         )
     text = str(value).strip()
     try:
