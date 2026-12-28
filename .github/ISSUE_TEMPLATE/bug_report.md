@@ -14,10 +14,10 @@ grocy stock add ...
 ```
 
 **Expected behavior**
-What was expected to happen.
+The result that was expected.
 
 **Actual behavior**
-What actually happened (include error messages or output).
+The result instead, with error messages or output.
 
 **Environment**
 - grocy-mcp-ng version (`grocy --version` or `grocy-mcp --version`):

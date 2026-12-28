@@ -134,7 +134,7 @@ def test_a_url_is_shown_with_its_user_name_and_password_masked(url, shown):
 
 
 @pytest.mark.parametrize(
-    ("content", "said"),
+    ("content", "reported"),
     [
         (b"[secret-key]\n[secret-key]\n", "is not valid TOML (at line 2"),
         (b"[grocy]\napi_key = secret-key\n", "is not valid TOML (at line 2"),
@@ -142,14 +142,16 @@ def test_a_url_is_shown_with_its_user_name_and_password_masked(url, shown):
         (b'grocy = "secret-key"\n', "grocy must be a table"),
     ],
 )
-def test_an_unusable_config_file_is_named_without_quoting_it(monkeypatch, tmp_path, content, said):
+def test_an_unusable_config_file_is_named_without_quoting_it(
+    monkeypatch, tmp_path, content, reported
+):
     monkeypatch.setattr("grocy_mcp.config.user_config_dir", lambda name: str(tmp_path))
     path = tmp_path / "config.toml"
     path.write_bytes(content)
     with pytest.raises(GrocyConfigError) as error:
         load_config(url="http://grocy", api_key="x")
     message = str(error.value)
-    assert str(path) in message and said in message and "secret-key" not in message
+    assert str(path) in message and reported in message and "secret-key" not in message
 
 
 def test_the_key_stays_out_of_the_config_repr(no_config_file):

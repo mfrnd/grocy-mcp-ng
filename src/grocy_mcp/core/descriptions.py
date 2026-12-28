@@ -1,7 +1,7 @@
 """Descriptions Grocy keeps as HTML, shown and written as plain text, Markdown or HTML.
 
 Grocy's editor writes the descriptions of products, recipes and equipment as HTML. The
-conversion is best effort: Markdown has no underline, colour, font size or alignment, so those
+conversion is best effort: Markdown has no underline, color, font size or alignment, so those
 become plain text, and an embedded video becomes a link. Only ``html`` keeps everything.
 
 A conversion can take seconds for a huge or odd description, so async code runs it through
@@ -100,7 +100,7 @@ class _GrocyMarkdown(MarkdownConverter):
 
 
 _TO_MARKDOWN = _GrocyMarkdown(heading_style="ATX", bullets="-", table_infer_header=True)
-# Raw HTML passes through, so a Markdown description can still hold what Markdown cannot say;
+# Raw HTML passes through, so a Markdown description can still hold formatting that Markdown lacks;
 # a single line break stays a line break, as it reads in the text.
 _FROM_MARKDOWN = (
     MarkdownIt("commonmark", {"html": True, "breaks": True}).enable("table").enable("strikethrough")
@@ -194,7 +194,7 @@ def list_lines(items: Iterable[tuple[str, str]], full: bool) -> list[str]:
     lines: list[str] = []
     for label, description in items:
         if not full:
-            lines.append(f"  {label} — {description}" if description else f"  {label}")
+            lines.append(f"  {label}: {description}" if description else f"  {label}")
             continue
         if lines:
             lines.append("")

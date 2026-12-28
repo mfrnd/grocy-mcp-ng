@@ -11,7 +11,8 @@
 # only fetches the files and reads them as text. GitHub blocks this event unless a policy allows
 # it: the one under Settings, Actions, Policies names this file, so it cannot be renamed alone.
 #
-# **`edited`** is for a pull request that is pointed at another branch, which changes what it adds.
+# **`edited`** is for a pull request that is pointed at another branch, which changes what it adds. A
+# closed pull request is skipped, so a new title or text there starts no review.
 
 name: suppressions
 
@@ -31,6 +32,7 @@ jobs:
   # the comment.
   review:
     name: suppressions reviewed
+    if: github.event.pull_request.state == 'open'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

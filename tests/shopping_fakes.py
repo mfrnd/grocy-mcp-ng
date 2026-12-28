@@ -38,7 +38,7 @@ def recipe_row(recipe_id: int, product_id: int, amount: float, **fields) -> dict
 
 
 def fake_grocy(meals, rows, stock=None, shopping=None, unchecked=(), recipes=None, conversions=()):
-    """A client whose Grocy holds `meals`; recipe 7 is for 1 serving unless `recipes` says."""
+    """A client whose Grocy holds `meals`; recipe 7 is for 1 serving unless `recipes` differs."""
     client = AsyncMock()
     client.get_local_time.return_value = datetime.fromisoformat(f"{TODAY} 18:00:00")
     lines = shopping if shopping is not None else []  # the same list: a test may add to it

@@ -141,7 +141,7 @@ def require_clearable(
 
 
 def changes_text(changes: Mapping[str, object], cleared: Iterable[str] = ()) -> str:
-    """What an update changed, for its reply: "due_date 2026-12-30, description, note cleared".
+    """The changes of an update, for its reply: "due_date 2026-12-30, description, note cleared".
 
     A value of None names the field alone, for a text too long to repeat.
     """
@@ -187,14 +187,14 @@ def format_amount(value: float) -> str:
 
 
 def zero_rows_note(hidden: int) -> str:
-    """Line that tells the reader float-noise rows were left out."""
+    """A note that float-noise rows were left out."""
     return f"({hidden} zero-amount row{'' if hidden == 1 else 's'} hidden)"
 
 
 async def newest_id(client: GrocyClient, entity: str, condition: str) -> object:
     """ID of the newest record of an entity that meets a condition, None without one.
 
-    Read before a write and again after its error, it tells whether Grocy recorded the write.
+    Read before a write and again after its error, it shows whether Grocy recorded the write.
     """
     newest = await client.get_objects(entity, condition, order="id:desc", limit=1)
     return newest[0].get("id") if newest else None

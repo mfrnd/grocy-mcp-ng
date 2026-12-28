@@ -35,18 +35,18 @@ async def task_list(client: GrocyClient, show_done: bool = False) -> str:
         name = task.get("name", "?")
         done = " (done)" if task.get("done") else ""
         due = task.get("due_date")
-        due_str = f" — due: {due}" if due else ""
+        due_str = f", due: {due}" if due else ""
         category_id = task.get("category_id")
         category = categories.get(category_id, category_id)
-        cat_str = f" — category: {category}" if category_id else ""
+        cat_str = f", category: {category}" if category_id else ""
         # Grocy names the user only in its list of open tasks
         user_id = task.get("assigned_to_user_id")
         assignee = (task.get("assigned_to_user") or {}).get("display_name") or (
             f"user {user_id}" if user_id else ""
         )
-        assign_str = f" — assigned to: {assignee}" if assignee else ""
+        assign_str = f", assigned to: {assignee}" if assignee else ""
         excerpt = description_excerpt(task.get("description"))
-        about = f" — {excerpt}" if excerpt else ""
+        about = f", description: {excerpt}" if excerpt else ""
         lines.append(f"  [{task['id']}] {name}{done}{due_str}{cat_str}{assign_str}{about}")
 
     return "\n".join(lines)
@@ -84,7 +84,7 @@ async def task_create(
     return f"Task '{name}' created (ID {task_id})."
 
 
-# What `task_update` can empty, with Grocy's name of the field
+# The fields `task_update` can empty, with Grocy's name of each
 _CLEARABLE = {
     "due_date": "due_date",
     "assigned_to": "assigned_to_user_id",

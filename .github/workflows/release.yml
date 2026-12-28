@@ -46,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The history of main, to tell whether it holds the tagged commit.
+          # The history of main, to check that it holds the tagged commit.
           fetch-depth: 0
           persist-credentials: false
 

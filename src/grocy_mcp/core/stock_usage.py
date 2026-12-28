@@ -34,13 +34,13 @@ async def stock_usage_stats_data(
     days: int = 90,
     now: datetime | None = None,
 ) -> dict:
-    """Summarise a product's purchases, consumption and opens over the last ``days`` days.
+    """Summarize a product's purchases, consumption and opens over the last ``days`` days.
 
     Built from the stock journal: undone bookings and rows that round to zero (float residue) are
     ignored. ``total_spent`` and ``average_unit_price`` count only purchases that have a price;
-    ``unpriced_purchases`` says how many were left out and ``total_spent_is_complete`` whether
-    any were. Dates are the journal's creation timestamps, in Grocy's own local time, and the
-    window ends at Grocy's current local time (`now`, asked from Grocy when not given).
+    ``unpriced_purchases`` counts those left out, and ``total_spent_is_complete`` is false
+    if there are any. Dates are the journal's creation timestamps, in Grocy's own local time, and
+    the window ends at Grocy's current local time (`now`, asked from Grocy when not given).
     ``avg_daily_use`` is the amount consumed (spoiled units excluded) divided by ``days``.
     """
     if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= _MAX_DAYS:

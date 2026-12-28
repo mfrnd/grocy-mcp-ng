@@ -84,13 +84,13 @@ async def test_stock_expiring_lists_each_kind_of_due_date_once(mock_client):
     mock_client.get_volatile_stock.assert_awaited_once_with(3)
     assert result.splitlines() == [
         "Expired (use-by date passed):",
-        "  [3] Chicken — 0.5 in stock, due 2026-12-18",
+        "  [3] Chicken: 0.5 in stock, due 2026-12-18",
         "Overdue (best-before date passed):",
-        "  [2] Bread — 1 in stock, due 2026-12-17",
+        "  [2] Bread: 1 in stock, due 2026-12-17",
         "Due soon:",
-        "  [1] Milk — 2 in stock, due 2026-12-21",
+        "  [1] Milk: 2 in stock, due 2026-12-21",
         "Missing (below min stock):",
-        "  [4] Rice — 2 short",
+        "  [4] Rice: 2 short",
     ]
 
 
@@ -310,7 +310,7 @@ async def test_part_of_a_product_without_own_stock_is_not_moved_as_grocy_would_l
     assert mock_client.transfer_stock.called is moved
 
 
-async def test_stock_open_says_what_grocy_opened_before_it_failed(mock_client):
+async def test_stock_open_reports_what_grocy_opened_before_it_failed(mock_client):
     mock_client.get_stock_product.side_effect = [_info(5, 1), _info(5, 2)]
     mock_client.open_stock.side_effect = GrocyValidationError("Destination location is gone")
     with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
@@ -320,7 +320,7 @@ async def test_stock_open_says_what_grocy_opened_before_it_failed(mock_client):
 
 
 @pytest.mark.parametrize("error", [GrocyValidationError, GrocyServerError])
-async def test_stock_inventory_says_when_it_cannot_check_what_was_opened(mock_client, error):
+async def test_stock_inventory_reports_when_it_cannot_check_what_was_opened(mock_client, error):
     mock_client.get_stock_product.side_effect = [_info(5, 1), _info(5, 1), GrocyServerError("down")]
     mock_client.open_stock.side_effect = error("Destination location is gone")
     with (
@@ -331,7 +331,7 @@ async def test_stock_inventory_says_when_it_cannot_check_what_was_opened(mock_cl
 
 
 @pytest.mark.parametrize("error", [GrocyValidationError, GrocyServerError])
-async def test_stock_inventory_says_what_grocy_opened_before_it_failed(mock_client, error):
+async def test_stock_inventory_reports_what_grocy_opened_before_it_failed(mock_client, error):
     mock_client.get_stock_product.side_effect = [_info(5, 1), _info(5, 1), _info(5, 3)]
     mock_client.open_stock.side_effect = error("Destination location is gone")
     with patch("grocy_mcp.core.stock.resolve_product", return_value=1):
@@ -696,7 +696,7 @@ async def test_stock_inventory_books_the_stock_it_adds_with_the_details_given(mo
 @pytest.mark.parametrize(
     ("before", "written"), [(3, True), (2, False)], ids=["lowered", "unchanged"]
 )
-async def test_stock_inventory_says_the_details_were_not_used_unless_it_adds_stock(
+async def test_stock_inventory_reports_the_details_were_not_used_unless_it_adds_stock(
     mock_client, before, written
 ):
     mock_client.get_stock_product.side_effect = [
@@ -975,10 +975,10 @@ async def test_stock_overview_rounds_and_hides_float_noise_rows(mock_client):
         {"product_id": 3, "amount": 12.345678, "product": {"name": "Flour"}},
     ]
     result = await stock_overview(mock_client)
-    assert "Paper towel — 1" in result
+    assert "Paper towel: 1" in result
     assert "1.0000000" not in result
     assert "Phantom" not in result
-    assert "Flour — 12.345678" in result
+    assert "Flour: 12.345678" in result
     assert "(1 zero-amount row hidden)" in result
 
 
@@ -1238,7 +1238,7 @@ async def test_stock_undo_calls_client_and_explains_failure(mock_client):
 
 
 @pytest.mark.parametrize(
-    ("left", "said"),
+    ("left", "reported"),
     [
         ([1.0], None),
         ([2.0], "removed 2 from stock, not the 1"),  # a second, equal add went to the same entry
@@ -1246,7 +1246,9 @@ async def test_stock_undo_calls_client_and_explains_failure(mock_client):
         ([], "removed 0 from stock, not the 1"),
     ],
 )
-async def test_stock_undo_of_an_add_names_the_amount_grocy_really_removes(mock_client, left, said):
+async def test_stock_undo_of_an_add_names_the_amount_grocy_really_removes(
+    mock_client, left, reported
+):
     from grocy_mcp.core.stock import stock_undo
 
     mock_client.get_object.return_value = {
@@ -1262,10 +1264,10 @@ async def test_stock_undo_of_an_add_names_the_amount_grocy_really_removes(mock_c
     )
     result = await stock_undo(mock_client, 17)
     mock_client.undo_booking.assert_called_once_with(17)
-    if said is None:
+    if reported is None:
         assert result == "Undid booking 17."
     else:
-        assert said in result
+        assert reported in result
 
 
 async def test_stock_undo_of_an_unknown_booking_is_a_clear_error(mock_client):
@@ -1355,13 +1357,13 @@ async def test_undo_of_a_transaction_lists_every_booking_it_undid():
     client = _FakeTransactionClient({**_RECIPE[0], "undone": 1}, *_RECIPE[1:])
     # by a booking undone before: the others of its transaction are still undone
     lines = (await stock_undo(client, 20, whole_transaction=True)).splitlines()
-    assert lines[1:3] == ["  [22] Milk — consume -0.5", "  [21] Milk — consume -2"]
+    assert lines[1:3] == ["  [22] Milk: consume -0.5", "  [21] Milk: consume -2"]
     assert "Undone already before this: 20." in lines
     with pytest.raises(GrocyValidationError, match="undone already"):
         await stock_undo(client, 20, whole_transaction=True)
 
 
-async def test_undo_of_a_transaction_that_stops_says_what_was_and_was_not_undone():
+async def test_undo_of_a_transaction_that_stops_reports_what_was_and_was_not_undone():
     from grocy_mcp.core.stock import stock_undo
 
     client = _FakeTransactionClient(*_RECIPE, blocked={21})
@@ -1373,7 +1375,7 @@ async def test_undo_of_a_transaction_that_stops_says_what_was_and_was_not_undone
     assert "stopped at booking 21" in missing
 
 
-async def test_undo_of_a_transaction_cut_off_halfway_does_not_say_that_grocy_stopped():
+async def test_undo_of_a_transaction_cut_off_halfway_does_not_report_that_grocy_stopped():
     from grocy_mcp.core.stock import stock_undo
 
     client = _FakeTransactionClient(*_RECIPE, blocked={21}, error="timeout")
@@ -1385,14 +1387,14 @@ async def test_undo_of_a_transaction_cut_off_halfway_does_not_say_that_grocy_sto
 
 
 @pytest.mark.parametrize(
-    ("error", "said"),
+    ("error", "reported"),
     [("timeout", "All bookings of the transaction are undone"), ("unreadable", "not be checked")],
 )
-async def test_undo_of_a_transaction_without_an_answer_is_read_again(error, said):
+async def test_undo_of_a_transaction_without_an_answer_is_read_again(error, reported):
     from grocy_mcp.core.stock import stock_undo
 
     client = _FakeTransactionClient(*_RECIPE, error=error)
-    with pytest.raises(GrocyServerError, match=said):
+    with pytest.raises(GrocyServerError, match=reported):
         await stock_undo(client, 20, whole_transaction=True)
 
 
@@ -1413,7 +1415,7 @@ async def test_undo_of_a_transaction_names_the_amount_removed_for_each_add():
     lines = (await stock_undo(client, 30, whole_transaction=True)).splitlines()
     assert lines[1].endswith("(Grocy removed 0 from stock)")
     assert lines[2].endswith("(Grocy removed 0.75 from stock)")
-    assert lines[3] == "  [30] Flour — purchase 1"
+    assert lines[3] == "  [30] Flour: purchase 1"
 
 
 def _transfer(first_id, amount, source, target, **fields):
@@ -1440,7 +1442,7 @@ _OPENING |= {"id": 39, "amount": 2, "location_id": 4}
 # default location
 @pytest.mark.parametrize("whole_transaction", [False, True])
 @pytest.mark.parametrize(
-    ("rows", "before", "after", "said"),
+    ("rows", "before", "after", "reported"),
     [
         pytest.param(
             _transfer(40, 2, 4, 5),
@@ -1556,8 +1558,8 @@ _OPENING |= {"id": 39, "amount": 2, "location_id": 4}
         ),
     ],
 )
-async def test_undo_says_what_grocy_did_not_bring_back(
-    rows, before, after, said, whole_transaction
+async def test_undo_reports_what_grocy_did_not_bring_back(
+    rows, before, after, reported, whole_transaction
 ):
     from grocy_mcp.core.stock import stock_undo
 
@@ -1567,8 +1569,8 @@ async def test_undo_says_what_grocy_did_not_bring_back(
         for fake in client.rows:
             fake["undone"] = 0
         notes = (await stock_undo(client, row["id"], whole_transaction)).splitlines()[1 + listed :]
-        assert bool(notes) == bool(said)
-        assert all(text in " ".join(notes) for text in said)
+        assert bool(notes) == bool(reported)
+        assert all(text in " ".join(notes) for text in reported)
 
 
 async def test_undo_of_many_transfers_gives_one_note_per_stock_and_reads_a_product_twice():
@@ -2264,8 +2266,8 @@ async def test_stock_overview_counts_a_parent_with_its_child_products(mock_clien
         },
     ]
     result = await stock_overview(mock_client)
-    assert "[7] Milk — 5 with its child products (0 of its own)" in result
-    assert "[11] Whole milk — 2" in result
+    assert "[7] Milk: 5 with its child products (0 of its own)" in result
+    assert "[11] Whole milk: 2" in result
     assert "hidden" not in result
 
 
@@ -2299,7 +2301,7 @@ async def test_stock_info_of_a_parent_takes_the_earliest_date_of_its_own_and_its
     assert f"Next best before: {shown}" in result
 
 
-async def test_stock_info_of_a_parent_says_when_a_child_counts_in_another_unit(mock_client):
+async def test_stock_info_of_a_parent_reports_when_a_child_counts_in_another_unit(mock_client):
     _parent_and_children(mock_client, oat_unit=2)
     with patch("grocy_mcp.core.stock.resolve_product", return_value=7):
         result = await stock_info(mock_client, "Milk")
@@ -2314,7 +2316,7 @@ async def test_stock_barcode_of_a_parent_counts_and_lists_its_child_products(moc
     _parent_and_children(mock_client)
     result = await stock_barcode(mock_client, "4006381333931")
     assert result.startswith(
-        "Barcode 4006381333931: Milk — 5 Pack in stock with its child products (0 of its own).\n"
+        "Barcode 4006381333931: Milk, 5 Pack in stock with its child products (0 of its own).\n"
         "  Child products:\n"
         "    [11] Whole milk: 2 Pack, next best before 2026-12-30\n"
     )

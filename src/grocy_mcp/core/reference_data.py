@@ -308,7 +308,7 @@ async def catalog_list(
     for item in items:
         name = _display_name(item, spec)
         parts = _summary_parts(item, spec.summary_fields, description_length)
-        suffix = f" — {', '.join(parts)}" if parts else ""
+        suffix = f": {', '.join(parts)}" if parts else ""
         lines.append(f"  [{item.get('id', '?')}] {name}{suffix}")
     return "\n".join(lines)
 
@@ -351,7 +351,7 @@ async def discover_candidates_data(
     """Candidates for `query`, ranked by name the way names are resolved, then the items that
     hold it in another field.
 
-    Each candidate says how it matched: `exact`, `prefix`, `word`, `substring`, `spelling` or
+    Each candidate has the kind of its match: `exact`, `prefix`, `word`, `substring`, `spelling` or
     `other field`.
     """
     spec = _require_entity(entity)
@@ -388,7 +388,7 @@ async def discover_candidates(
         return f"No {spec.title.lower()} found matching '{query}'."
     lines = [f"{spec.title} matching '{query}':"]
     for candidate in candidates:
-        suffix = f" — {', '.join(candidate['summary'])}" if candidate["summary"] else ""
+        suffix = f": {', '.join(candidate['summary'])}" if candidate["summary"] else ""
         lines.append(f"  [{candidate['id']}] {candidate['label']}{suffix}")
     return "\n".join(lines)
 

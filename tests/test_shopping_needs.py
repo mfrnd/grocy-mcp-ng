@@ -1,6 +1,6 @@
 """Tests for putting on a shopping list what a preview of meals or a recipe found missing.
 
-What is missing is tested through the previews, in `test_meal_plan.py` and `test_recipes.py`.
+The missing amounts are tested through the previews, in `test_meal_plan.py` and `test_recipes.py`.
 """
 
 import pytest

@@ -19,7 +19,7 @@ async def location_list(client: GrocyClient) -> str:
         if not is_truthy_value(loc.get("active", 1)):
             freezer += " (inactive)"
         desc = loc.get("description", "")
-        desc_str = f" — {desc}" if desc else ""
+        desc_str = f": {desc}" if desc else ""
         lines.append(f"  [{loc['id']}] {loc.get('name', '?')}{freezer}{desc_str}")
 
     return "\n".join(lines)

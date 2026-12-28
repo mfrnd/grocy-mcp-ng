@@ -16,7 +16,7 @@ shows its content.
 
 **"Grocy refused the API key (401)"**
 The API key is invalid or expired. Generate a new one in Grocy under
-Settings → Manage API keys. Pass it via `GROCY_API_KEY`, `GROCY_API_KEY_FILE`, config file, or
+Settings > Manage API keys. Pass it via `GROCY_API_KEY`, `GROCY_API_KEY_FILE`, config file, or
 `--api-key` (`grocy` only). The first of `--api-key`, the environment and the config file wins; the
 MCP server logs at start which one it used (`..., key from ...` on stderr), never the key.
 
@@ -103,13 +103,13 @@ Names are taken only when they are exact, ignoring case and spacing, so that not
 wrong item. The error lists the closest names with their IDs; give one of them, or the ID.
 `discover_candidates` (`grocy discover candidates`) and `stock_search` (`grocy stock search`) find
 names. On the command line, `--best-match` takes the one candidate that holds the name as whole
-words or is the name with a typo, and says which on stderr.
+words or is the name with a typo, and names it on stderr.
 
 **"... and no single candidate is closest"** or **"... no candidate is close enough to take"**
 With `--best-match`, more than one candidate could be meant, for example "cream" in "Ice cream"
 and "Sour cream", or "tomato" against "Tomatoes" and "Tomato sauce"; or none holds the name as
 whole words and none is the name with a typo: "tea" is only inside "Steak", "peas" is
-spelt like "Pears" without being it. Give the exact name or the ID.
+spelled like "Pears" without being it. Give the exact name or the ID.
 
 **"2 products are named '...'"**
 Two items have names that differ only in case or spacing, and neither is stored exactly as the

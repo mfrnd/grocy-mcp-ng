@@ -742,7 +742,7 @@ async def test_workflow_stock_intake_apply_failing_first_item_is_its_own_error()
     assert client.add_stock.await_count == 1
 
 
-async def test_workflow_stock_intake_apply_stopping_says_what_was_added_and_what_was_not():
+async def test_workflow_stock_intake_apply_stopping_reports_what_was_added_and_what_was_not():
     client = _intake_client()
     client.add_stock.side_effect = [
         None,
@@ -800,7 +800,7 @@ async def test_workflow_apply_stopping_at_the_last_item_keeps_the_errors_details
     )
 
 
-async def test_stock_apply_keeps_what_an_error_says_around_grocys_message():
+async def test_stock_apply_keeps_what_an_error_reports_around_grocys_message():
     client = AsyncMock()
     stock = {"product": {"id": 1, "name": "Milk"}, "stock_amount": 5, "stock_amount_opened": 1}
     client.get_stock_product.side_effect = [stock, GrocyServerError("down")]

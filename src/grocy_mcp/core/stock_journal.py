@@ -46,7 +46,7 @@ def _place(entry: dict, locations: dict[int, str], stores: dict[int, str]) -> st
     if entry.get("shopping_location_id") is not None:
         store_id = int(entry["shopping_location_id"])
         parts.append(f"store {stores.get(store_id, store_id)}")
-    return f" — {', '.join(parts)}" if parts else ""
+    return f", {', '.join(parts)}" if parts else ""
 
 
 def newest_first(entries: list[dict]) -> list[dict]:
@@ -110,13 +110,13 @@ async def stock_journal(client: GrocyClient, product: str | None = None) -> str:
         place = _place(entry, locations, stores)
         key = entry.get("transaction_id")
         together = (
-            f" — transaction of booking {first[key]} ({sizes[key]} bookings)"
+            f", transaction of booking {first[key]} ({sizes[key]} bookings)"
             if key and sizes[key] > 1
             else ""
         )
         lines.append(
-            f"  [{entry.get('id', '?')}] {prod_name} — {txn_type} {amount}{spoiled}{undone}{place}"
-            f" — {timestamp}{together}"
+            f"  [{entry.get('id', '?')}] {prod_name}: {txn_type} {amount}{spoiled}{undone}{place}"
+            f", {timestamp}{together}"
         )
 
     if hidden:

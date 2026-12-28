@@ -1,8 +1,8 @@
 # Releasing
 
-How a version of grocy-mcp-ng is published, for whoever maintains the repository.
+The steps to publish a version of grocy-mcp-ng, for whoever maintains the repository.
 [`.github/workflows/release.yml`](.github/workflows/release.yml) does the publishing, and its
-header has the reasons. How the version number is chosen is in
+header has the reasons. The choice of the version number is described in
 [Compatibility and versions](./docs/compatibility.md#versioning).
 
 **A release is a `vX.Y.Z` tag on a commit of `main`.** It publishes the container image tags

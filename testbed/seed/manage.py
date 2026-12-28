@@ -88,7 +88,7 @@ def _run_compose(config: TestbedConfig, *args: str) -> subprocess.CompletedProce
 
 
 def _compose_checked(config: TestbedConfig, *args: str) -> None:
-    """Run `docker compose <args>` and fail with what Docker said, its last lines of output."""
+    """Run `docker compose <args>` and fail with the last lines of Docker's output."""
     result = _run_compose(config, *args)
     if result.returncode == 0:
         return

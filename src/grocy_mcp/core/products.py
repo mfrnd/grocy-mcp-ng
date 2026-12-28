@@ -180,7 +180,7 @@ def _words_similar(a: list[str], b: list[str]) -> bool:
     The words are paired one-to-one so that every pair meets the per-word minimum and the
     pairs meet the mean, whatever the word order: a typo is found wherever it sorts ("Minced
     veef" vs "Minced beef") and a reordered typo too ("Pepper, while whole" vs "Pepper, whole
-    white"). The best pairing is found with a dynamic programme over the set of already used
+    white"). The best pairing is found with a dynamic program over the set of already used
     words of ``b`` (no factorial enumeration), and a word without any plausible counterpart
     ends the comparison at once, so unrelated names are cheap.
     """
@@ -429,7 +429,7 @@ _LEAST_DAYS = {
     "default_best_before_days_after_thawing": 0,
 }
 
-# What `product_update` can empty, with Grocy's name of the field
+# The fields `product_update` can empty, with Grocy's name of each
 _CLEARABLE = {
     "description": "description",
     "product_group": "product_group_id",
@@ -473,7 +473,7 @@ async def product_update(
     Raises:
         GrocyValidationError: Something given makes no sense, a unit has no conversion to the
             stock unit, or a product to retire has stock. Nothing was changed then, unless the
-            message says that only the userfields are missing.
+            message reports that only the userfields are missing.
     """
     cleared = require_clearable(
         clear,
@@ -608,7 +608,7 @@ async def product_add_barcode(
     if amount is not None and not (math.isfinite(amount) and amount > 0):
         raise GrocyValidationError("amount must be more than 0.")
     if unit is not None and amount is None:
-        raise GrocyValidationError("unit needs amount: it says what the amount is in.")
+        raise GrocyValidationError("unit needs amount: it is the unit of that amount.")
     record = await client.get_object("products", await resolve_product(client, product))
     if taken := await _barcode_records(client, barcode):
         owner = await client.get_object("products", taken[0]["product_id"])
@@ -683,7 +683,7 @@ async def product_copy_data(client: GrocyClient, product: str, name: str | None 
             await client.update_object("products", copy_id, {"name": name})
         except GrocyError as error:
             failed = error
-    # Also tells whether a rename without an answer was saved
+    # Also shows whether a rename without an answer was saved
     try:
         saved = (await client.get_object("products", copy_id)).get("name")
     except GrocyError:
@@ -858,7 +858,7 @@ async def product_details_data(
     Args:
         client: Grocy client.
         product: Product name or ID.
-        description_format: How the description is given: "plain", "markdown" or "html".
+        description_format: Format of the description: "plain", "markdown" or "html".
     """
     product_id = await resolve_product(client, product)
     record, units_list, barcodes, conversions, children = await asyncio.gather(
@@ -1053,7 +1053,7 @@ _FLAG_TEXT = {
     "treat_opened_as_out_of_stock": "opened stock counts as out of stock for the minimum",
     "should_not_be_frozen": "should not be frozen",
     "cumulate_min_stock_amount_of_sub_products": (
-        "its child products' min stock amounts count towards its own"
+        "its child products' min stock amounts count toward its own"
     ),
 }
 
@@ -1112,7 +1112,7 @@ async def product_details(
     Args:
         client: Grocy client.
         product: Product name or ID.
-        description_format: How the description is shown: "plain", "markdown" or "html".
+        description_format: Format of the description: "plain", "markdown" or "html".
     """
     data = await product_details_data(client, product)
     stock_unit = _unit_name(data["stock_unit"])

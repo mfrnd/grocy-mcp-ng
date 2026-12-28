@@ -69,7 +69,7 @@ async def test_calendar_leaves_what_is_never_due_out_of_a_window():
     assert result["tasks"] == result["chores"] == []
     assert [battery["battery_id"] for battery in result["batteries"]] == [8]
     assert "[2] Wipe shelves\n" in everything
-    assert "[9] Remote — next charge not scheduled" in everything and "None" not in everything
+    assert "[9] Remote, next charge not scheduled" in everything and "None" not in everything
 
 
 async def test_calendar_refuses_a_window_that_is_not_a_date():

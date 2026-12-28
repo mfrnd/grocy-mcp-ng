@@ -544,7 +544,7 @@ async def test_a_redirect_is_an_error_not_a_success(client, mock_api, status):
     assert sent.call_count == 1  # and nothing is retried or followed
 
 
-async def test_a_redirected_read_says_redirect_not_unreadable_json(client, mock_api):
+async def test_a_redirected_read_reports_redirect_not_unreadable_json(client, mock_api):
     mock_api.get("/stock").mock(
         return_value=httpx.Response(302, headers={"Location": "/login"}, text="<html/>")
     )

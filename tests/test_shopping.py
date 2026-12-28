@@ -49,7 +49,7 @@ async def test_shopping_list_view_hides_float_residue(mock_client):
         {"id": 2, "product_id": None, "amount": 2.7755575615629e-17, "note": "fresh"},
     ]
     result = await shopping_list_view(mock_client)
-    assert "[1] Milk — 0.3\n  [2] fresh — 0 (note)" in result
+    assert "[1] Milk: 0.3\n  [2] fresh: 0 (note)" in result
 
 
 async def test_shopping_list_add(mock_client):
@@ -115,9 +115,7 @@ async def test_shopping_list_view_shows_note(mock_client):
 
 async def test_shopping_list_view_format(mock_client):
     result = await shopping_list_view(mock_client)
-    # Uses em-dash separator
-    assert "[1] Milk" in result
-    assert "—" in result
+    assert "[1] Milk: " in result
 
 
 async def test_shopping_list_add_default_params(mock_client):
@@ -213,8 +211,8 @@ async def test_shopping_list_view_shows_the_quantity_of_note_only_lines(mock_cli
         {"id": 9, "product_id": None, "amount": 1, "note": "Basilikum"},
     ]
     result = await shopping_list_view(mock_client)
-    assert "[8] Spinat — 5 (note)" in result
-    assert "[9] Basilikum — 1 (note)" in result
+    assert "[8] Spinat: 5 (note)" in result
+    assert "[9] Basilikum: 1 (note)" in result
     assert "Product None" not in result
 
 
@@ -228,15 +226,15 @@ async def test_shopping_list_view_marks_what_is_ticked_off(mock_client):
 
     lines = (await shopping_list_view(mock_client)).splitlines()
 
-    assert lines[1].endswith(" (done) — 2 (salted)")
+    assert lines[1].endswith(" (done): 2 (salted)")
     assert lines[2:] == [
-        "  [2] Flowers (done) — 1 (note)",
-        "  [3] Stamps — 1 (note)",
-        "  [4] Tape (done) — 1 (note)",
+        "  [2] Flowers (done): 1 (note)",
+        "  [3] Stamps: 1 (note)",
+        "  [4] Tape (done): 1 (note)",
     ]
 
 
-async def test_shopping_list_add_skip_if_present_says_when_the_item_is_ticked_off(mock_client):
+async def test_shopping_list_add_skip_if_present_reports_when_the_item_is_ticked_off(mock_client):
     mock_client.get_shopping_list.return_value = [
         {"id": 8, "product_id": None, "amount": 1, "note": "Stamps", "done": 1}
     ]

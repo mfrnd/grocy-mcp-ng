@@ -61,10 +61,10 @@ def parse_model_list[T: BaseModel](
 def stopped_at(
     error: GrocyError, index: int, failed: str, applied: list[str], total: int
 ) -> GrocyError:
-    """The error of a batch that stopped at item `index`, saying what was already applied.
+    """The error of a batch that stopped at item `index`, naming what was already applied.
 
     It keeps the original error's type, attributes and text, so a failure that may still have
-    reached Grocy keeps saying so. With nothing applied yet the original error is enough.
+    reached Grocy keeps reporting that. With nothing applied yet the original error is enough.
     """
     if not applied:
         return error
@@ -186,14 +186,14 @@ async def workflow_match_products_preview(client: GrocyClient, items: list[dict]
         if item["status"] == "matched":
             lines.append(
                 f"  [{item['input_index']}] {item['label']}: matched to "
-                f"{item['matched_product_name']} (ID {item['matched_product_id']}) - {amount}{unit_suffix}"
+                f"{item['matched_product_name']} (ID {item['matched_product_id']}), {amount}{unit_suffix}"
             )
         elif item["status"] == "ambiguous":
             candidates = ", ".join(
                 f"{candidate['name']} (ID {candidate['product_id']})"
                 for candidate in item.get("candidates", [])
             )
-            lines.append(f"  [{item['input_index']}] {item['label']}: ambiguous - {candidates}")
+            lines.append(f"  [{item['input_index']}] {item['label']}: ambiguous: {candidates}")
         else:
             lines.append(f"  [{item['input_index']}] {item['label']}: unmatched")
     return "\n".join(lines)
@@ -223,7 +223,7 @@ async def workflow_stock_intake_preview(client: GrocyClient, items: list[dict] |
                 for candidate in item.get("candidates", [])
             )
             lines.append(
-                f"  [{item['input_index']}] {item['label']}: confirm product match - {candidates}"
+                f"  [{item['input_index']}] {item['label']}: confirm product match: {candidates}"
             )
         else:
             lines.append(f"  [{item['input_index']}] {item['label']}: no Grocy product match")
@@ -444,7 +444,7 @@ _GROCY_ERROR = '{"error_message":'
 def _short_error(error: Exception) -> str:
     """Strip Grocy's JSON wrapper so a failed action reads as plain text.
 
-    What this package says around Grocy's message stays: it can tell what was written.
+    The text this package adds around Grocy's message stays: it can name what was written.
     """
     text = str(error)
     start = text.find(_GROCY_ERROR)
@@ -464,10 +464,10 @@ _stock_action_adapter: TypeAdapter = TypeAdapter(StockAction)
 async def workflow_stock_apply_data(client: GrocyClient, actions: list[dict] | object) -> dict:
     """Apply mixed stock actions (consume, open, inventory, transfer) one by one.
 
-    Unlike the intake and shopping-reconcile applies, which stop at the first failure and say
-    what was already applied, a failing action does not abort the others: every action gets its
-    own result, and the reply says exactly which were applied. Actions run in the order given, so
-    several actions on the same product see each other's effects.
+    Unlike the intake and shopping-reconcile applies, which stop at the first failure and
+    report what was already applied, a failing action does not abort the others: every action gets
+    its own result, and the reply lists exactly which were applied. Actions run in the order given,
+    so several actions on the same product see each other's effects.
     """
     if not isinstance(actions, list):
         raise GrocyValidationError("Invalid actions: expected a JSON array")
@@ -552,7 +552,7 @@ async def workflow_stock_apply(client: GrocyClient, actions: list[dict] | object
     for r in result["results"]:
         status = "ok" if r["ok"] else ("PARTIAL" if r.get("partial") else "FAILED")
         lines.append(
-            f"  [{r['index']}] {r['action']} {r.get('product', '')}: {status} - "
+            f"  [{r['index']}] {r['action']} {r.get('product', '')}: {status}: "
             f"{r.get('message') or r.get('error')}"
         )
     return "\n".join(lines)

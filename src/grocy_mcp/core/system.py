@@ -77,7 +77,7 @@ def _reject_read_only(entity: str, action: str) -> None:
 
 
 def _friendly_constraint_error(entity: str, action: str, error: GrocyValidationError) -> Exception:
-    """Turn a raw Grocy/SQLite constraint failure into a message that says what to do next."""
+    """Turn a raw Grocy/SQLite constraint failure into a message with the next step."""
     text = str(error)
     if match := _NOT_NULL.search(text):
         column = match.group(2)
@@ -137,7 +137,7 @@ async def system_user_list_data(client: GrocyClient) -> list[dict]:
     except GrocyAuthError as e:
         if "USERS_READ" not in str(e):
             raise
-        # Grocy's answer carries a PHP stack trace, which says nothing more
+        # Grocy's answer carries a PHP stack trace, which adds nothing
         raise GrocyAuthError(
             "Grocy denied this request to the key's user (403): listing the users needs the "
             "permission USERS_READ. chore_execute without done_by records the key's user.",

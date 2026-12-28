@@ -1,4 +1,4 @@
-# What Dependabot proposes, and when.
+# The updates Dependabot proposes, and their schedule.
 #
 # **Weekly, on Monday, after a week's cooldown.** A release younger than seven days is not
 # proposed yet: most broken or malicious releases are yanked within that window, and nothing here

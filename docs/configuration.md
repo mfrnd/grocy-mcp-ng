@@ -106,8 +106,8 @@ categories, `catalog_create` makes the stores and unit conversions a product nee
 
 ## Approval of tools
 
-Each tool tells clients its effect on Grocy through the MCP tool annotations, so a client can run
-the tools that only read without asking:
+Each tool declares its effect on Grocy to clients through the MCP tool annotations, so a client can
+run the tools that only read without asking:
 
 - **`readOnlyHint`** is on the tools that only read: the lists, details, views, previews and
   discover tools.

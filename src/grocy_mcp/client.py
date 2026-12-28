@@ -89,7 +89,7 @@ def _path_name(name: str, kind: str) -> str:
     """`name`, for a part of a request's path that a caller gives as text.
 
     The path is not escaped: "tasks?x=1", "%74asks" and "../objects/tasks" reach another
-    endpoint than the name says, and pass the checks made for that name. Grocy's entities,
+    endpoint than the one named, and pass the checks made for that name. Grocy's entities,
     userentities and file groups are named with these characters only.
     """
     if not _PATH_NAME.fullmatch(name):
@@ -150,7 +150,7 @@ class GrocyClient:
 
         Args:
             minimum: The oldest Grocy version that has the feature, e.g. "4.7.1".
-            feature: What needs it, as the start of a sentence, e.g. "Copying a product".
+            feature: The action that needs it, as the start of a sentence, e.g. "Copying a product".
         """
         needed = parse_grocy_version(minimum)
         if needed is None:
@@ -209,7 +209,7 @@ class GrocyClient:
         may already have been applied, and sending it again would, for example, book the stock
         twice. So only reads are retried, plus any request whose connection was never made.
         `retry=False` is for the GET endpoints that act, such as printing a label, or that have
-        Grocy ask a slow service on the internet, which a retry would ask again. `acts` says
+        Grocy ask a slow service on the internet, which a retry would ask again. `acts` sets
         whether a failure without a reply may have left the action applied, and so adds that
         note to the error; it is `not retry` unless given, `acts=False` for such a lookup.
         """
@@ -342,8 +342,8 @@ class GrocyClient:
         """The records a name is looked up among; of the recipes, those a person made.
 
         They are read once and kept until this client writes to the entity: a client lives for one
-        tool call or command, which can look up many names. What has to be as it is in Grocy at
-        this moment is read with `get_objects`.
+        tool call or command, which can look up many names. A value that has to be current is
+        read with `get_objects`.
         """
         if entity not in self._named:
             self._named[entity] = await (

@@ -60,7 +60,7 @@ RUN python -m compileall -q "$(python -c 'import sysconfig; print(sysconfig.get_
 
 COPY --from=build /opt/venv /opt/venv
 
-# By number, so that a runtime told to refuse root (`runAsNonRoot`) can tell without /etc/passwd.
+# By number, so that a runtime set to refuse root (`runAsNonRoot`) can check it without /etc/passwd.
 USER 10001
 WORKDIR /home/grocy
 

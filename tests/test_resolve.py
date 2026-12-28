@@ -114,7 +114,7 @@ def test_candidates_are_ranked_by_how_they_match():
     ]
 
 
-def test_a_misspelt_name_or_word_is_a_candidate():
+def test_a_misspelled_name_or_word_is_a_candidate():
     items = [{"id": 1, "name": "Tomatoes"}, {"id": 2, "name": "Cherry tomatoes"}]
 
     assert [(c.name, c.kind) for c in rank_candidates(items, "tomatos")] == [
@@ -124,7 +124,7 @@ def test_a_misspelt_name_or_word_is_a_candidate():
     assert rank_candidates(items, "potato") == []
 
 
-async def test_best_match_takes_the_single_best_candidate_and_says_so(client):
+async def test_best_match_takes_the_single_best_candidate_and_reports_it(client):
     picks: list[str] = []
 
     with best_match(picks.append):

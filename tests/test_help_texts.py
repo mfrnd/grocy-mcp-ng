@@ -1,4 +1,4 @@
-"""The help of a tool and of its command, which are written apart and say the same."""
+"""The help of a tool and of its command, which are written apart and have the same content."""
 
 from __future__ import annotations
 
@@ -105,7 +105,7 @@ def _command_texts() -> dict[str, str]:
     return texts
 
 
-async def test_a_tool_and_its_command_say_the_same():
+async def test_a_tool_and_its_command_have_the_same_help():
     tools, commands = await _tool_texts(), _command_texts()
     differing = {
         key for key in tools.keys() | commands.keys() if tools.get(key) != commands.get(key)
@@ -120,7 +120,7 @@ async def test_a_tool_and_its_command_say_the_same():
         )
     assert not unexpected, (
         "The help of a tool in mcp/server.py and of its command in cli/app.py differ. Change one "
-        "to say what the other says. Only where the tool and the command really work differently, "
+        "to match the other. Only where the tool and the command really work differently, "
         f"add the difference to DIFFERENT or ONE_SIDED in this file, with the reason.{unexpected}"
     )
     settled = sorted(DIFFERENT.keys() - differing)

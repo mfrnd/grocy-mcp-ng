@@ -106,8 +106,8 @@ async def test_stock_journal_rounds_amounts():
         [{"id": 1, "name": "Milk"}],
     ]
     result = await stock_journal(client)
-    assert "purchase 0.3 " in result
-    assert "consume -4 " in result
+    assert "purchase 0.3," in result
+    assert "consume -4," in result
     assert "hidden" not in result
 
 
@@ -118,8 +118,8 @@ async def test_stock_journal_keeps_large_and_precise_amounts():
         [{"id": 1, "name": "Flour"}],
     ]
     result = await stock_journal(client)
-    assert "purchase 12.345678 " in result
-    assert "purchase 1234567 " in result
+    assert "purchase 12.345678," in result
+    assert "purchase 1234567," in result
 
 
 def _booking(entry_id, kind="consume", amount=-1, stamp="2026-11-08 08:05:45", **extra):
@@ -262,10 +262,10 @@ async def test_stock_journal_names_location_price_and_store_reading_each_list_on
     async with GrocyClient(base_url, api_key) as client:
         lines = (await stock_journal(client)).splitlines()
 
-    assert "purchase 3 — Fridge, price 1.5 each, store Farmers Market — " in lines[4]
-    assert "consume -1 — Fridge, price 1.5 each — " in lines[3]
+    assert "purchase 3, Fridge, price 1.5 each, store Farmers Market, " in lines[4]
+    assert "consume -1, Fridge, price 1.5 each, " in lines[3]
     # a location deleted since the booking keeps its ID
-    assert "transfer_to 1 — location 7, price 1.5 each, store Farmers Market — " in lines[1]
+    assert "transfer_to 1, location 7, price 1.5 each, store Farmers Market, " in lines[1]
     assert (locations.call_count, stores.call_count) == (1, 1)
 
 
@@ -276,4 +276,4 @@ async def test_stock_journal_reads_no_locations_or_stores_when_no_line_has_one(
     _journal_routes(mock_api, [_booking(1, "purchase", 2)])
     async with GrocyClient(base_url, api_key) as client:
         result = await stock_journal(client)
-    assert "purchase 2 — 2026-11-08 08:05:45" in result
+    assert "purchase 2, 2026-11-08 08:05:45" in result

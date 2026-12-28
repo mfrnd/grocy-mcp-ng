@@ -24,9 +24,9 @@ async def battery_list(client: GrocyClient) -> str:
 
     lines = ["Batteries:"]
     for entry in data:
-        suffix = f" — used in: {entry['used_in']}" if entry.get("used_in") else ""
+        suffix = f", used in: {entry['used_in']}" if entry.get("used_in") else ""
         lines.append(
-            f"  [{entry['battery_id']}] {entry['name']} — next charge: "
+            f"  [{entry['battery_id']}] {entry['name']}, next charge: "
             f"{format_next_time(entry.get('next_estimated_charge_time'), 'unknown')}{suffix}"
         )
     return "\n".join(lines)
@@ -98,7 +98,7 @@ async def battery_due(client: GrocyClient, days: int = 7) -> str:
 
     lines = [f"Batteries due within {days} day(s):"]
     for item in due_items:
-        lines.append(f"  {item['name']} — due: {item['next_estimated_charge_time']}")
+        lines.append(f"  {item['name']}, due: {item['next_estimated_charge_time']}")
     return "\n".join(lines)
 
 
@@ -125,7 +125,7 @@ async def battery_overdue(client: GrocyClient) -> str:
 
     lines = ["Overdue batteries:"]
     for item in overdue_items:
-        lines.append(f"  {item['name']} — due: {item['next_estimated_charge_time']}")
+        lines.append(f"  {item['name']}, due: {item['next_estimated_charge_time']}")
     return "\n".join(lines)
 
 

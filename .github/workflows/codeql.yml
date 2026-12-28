@@ -10,7 +10,7 @@
 # under "Code scanning".
 #
 # **Pull requests, pushes to main, and weekly**: the weekly run picks up new queries against code
-# that has not changed. What CodeQL runs is codeql/codeql-config.yml.
+# that has not changed. Its queries are in codeql/codeql-config.yml.
 #
 # **A pull request's upload leaves out what the code suppresses**, so no suppressed finding becomes
 # an alert there. On main and on the weekly run everything is uploaded, the alert of each suppressed
@@ -19,7 +19,7 @@
 # lists exactly the suppressions in the code. suppressions.yml has each suppression in a pull
 # request reviewed.
 #
-# **No build**: both languages are analysed from source (`build-mode: none`). The CodeQL is the one
+# **No build**: both languages are analyzed from source (`build-mode: none`). The CodeQL is the one
 # the pinned action ships (`tools: linked`), so a new version arrives in Dependabot's pull request
 # rather than on a day nothing changed.
 #
@@ -43,7 +43,7 @@ permissions:
   contents: read
 
 jobs:
-  # Analyses one language and keeps the SARIF CodeQL wrote as an artifact. Nothing is uploaded to
+  # Analyzes one language and keeps the SARIF CodeQL wrote as an artifact. Nothing is uploaded to
   # code scanning from here unless the analysis fails (`upload: failure-only`), which is what
   # `security-events: write` is for.
   analyze:
@@ -103,7 +103,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      # The action reads the suppressions in the code that was analysed.
+      # The action reads the suppressions in the code that was analyzed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

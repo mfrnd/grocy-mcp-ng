@@ -1,8 +1,8 @@
-# What CodeQL runs on this repository; codeql.yml decides where and when, and what becomes of the
+# The queries CodeQL runs on this repository; codeql.yml decides where and when, and handles the
 # findings.
 #
 # **The `security-and-quality` queries**: the security ones plus the reliability and maintainability
-# ones beside them, and Python's alert-suppression query, which is what honours a
+# ones beside them, and Python's alert-suppression query, which honors a
 # `# codeql[<rule>]` comment that suppresses one finding with its reason. GitHub Actions has no
 # such query, so a finding in a workflow can only be fixed.
 #

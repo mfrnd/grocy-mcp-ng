@@ -42,7 +42,7 @@ def conversion(
 
 
 def resolved(product_id: int, pack: float, box: float | None = None) -> list[dict]:
-    """What Grocy works out for a product: the grams of a pack and of a box."""
+    """Grocy's calculation for a product: the grams of a pack and of a box."""
     rows = [*conversion(-1, 1, product_id, GRAM)[:1], *conversion(-1, pack, product_id)]
     if box:
         rows += conversion(-1, box, product_id, BOX) + conversion(
@@ -320,7 +320,7 @@ REFUSED = {
 
 
 @pytest.mark.parametrize(("tables", "named"), REFUSED.values(), ids=REFUSED)
-async def test_what_a_merge_would_break_is_refused_by_the_preview_and_the_merge(
+async def test_a_merge_that_would_break_records_is_refused_by_the_preview_and_the_merge(
     client, mock_api, tables, named
 ):
     grocy = Grocy(mock_api, **tables)
@@ -461,7 +461,7 @@ ALLOWED = {
 
 
 @pytest.mark.parametrize("tables", ALLOWED.values(), ids=ALLOWED)
-async def test_what_grocy_merges_well_is_not_refused(client, mock_api, tables):
+async def test_a_merge_grocy_does_well_is_not_refused(client, mock_api, tables):
     grocy = Grocy(mock_api, **tables)
 
     await product_merge_preview(client, "3", "12")

@@ -74,7 +74,7 @@ that name gets no updates.
 | `sha-<short commit>` | one specific commit, for pinning (e.g. `sha-cc4eec1`) |
 | `1.2.3`, `1.2` | a released `v1.2.3` tag |
 
-## How it is built
+## Build
 
 Every pull request builds the image for both architectures and smoke-tests it, as part of the
 gate, and publishes nothing. The image installs exactly the runtime dependency versions pinned in

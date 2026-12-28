@@ -41,7 +41,7 @@ async def test_equipment_text_shows_the_description_as_plain_text():
     listed = await equipment_list(client)
     details = await equipment_details(client, "Scale")
 
-    assert "[1] Scale — Digital kitchen scale, 2 AAA, manual in the drawer" in listed
+    assert "[1] Scale: Digital kitchen scale, 2 AAA, manual in the drawer" in listed
     assert "  description: Digital kitchen scale, 2 AAA,\n    manual in the drawer" in details
 
 
@@ -51,7 +51,7 @@ async def test_equipment_list_text_cuts_a_long_description():
 
     listed = await equipment_list(client)
 
-    assert listed.endswith("— " + "x" * 97 + "...")
+    assert listed.endswith(": " + "x" * 97 + "...")
 
 
 async def test_equipment_create_and_update_send_only_grocys_fields():

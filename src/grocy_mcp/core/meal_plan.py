@@ -70,7 +70,7 @@ async def _require_section(client: GrocyClient, section_id: int) -> None:
 
 
 def meal_state(entry: dict) -> str:
-    """What follows the name of a planned meal: how much of it, and whether it is done."""
+    """The text after the name of a planned meal: its amount, and whether it is done."""
     text = ""
     if entry.get("type") == "recipe" and entry.get("recipe_servings") is not None:
         text = f", {_servings_text(entry['recipe_servings'])}"
@@ -105,13 +105,15 @@ async def meal_plan_list(client: GrocyClient) -> str:
         if meal_type:
             parts.append(f"({meal_type})")
         if meal_name:
-            parts.append(f"— {meal_name}{meal_state(entry)}")
+            parts[-1] += ":"
+            parts.append(f"{meal_name}{meal_state(entry)}")
         elif state := meal_state(entry):
             parts.append(state.lstrip(", "))
         if section_name:
             parts.append(f"[{section_name}]")
         if note:
-            parts.append(f"— {note}")
+            parts[-1] += ":"
+            parts.append(note)
 
         lines.append(" ".join(parts))
 
@@ -449,5 +451,5 @@ async def meal_plan_summary(
         section_name = entry.get("section_name")
         section_suffix = f" [{section_name}]" if section_name else ""
         name = f"{label}{meal_state(entry)}{section_suffix}"
-        lines.append(f"  [{entry.get('id')}] {entry.get('day')} — {name}")
+        lines.append(f"  [{entry.get('id')}] {entry.get('day')}: {name}")
     return "\n".join(lines)

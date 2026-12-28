@@ -65,8 +65,8 @@ async def calendar_summary(
         lines.append("Tasks:")
         for task in data["tasks"][:5]:
             assignee = (task.get("assigned_to_user") or {}).get("display_name")
-            suffix = f" — assigned to {assignee}" if assignee else ""
-            due = f" — due {task['due_date']}" if task.get("due_date") else ""
+            suffix = f", assigned to {assignee}" if assignee else ""
+            due = f", due {task['due_date']}" if task.get("due_date") else ""
             lines.append(f"  [{task.get('id')}] {task.get('name')}{due}{suffix}")
 
     if data["chores"]:
@@ -74,16 +74,16 @@ async def calendar_summary(
         for chore in data["chores"][:5]:
             chore_name = chore.get("chore_name") or (chore.get("chore") or {}).get("name")
             assignee = (chore.get("next_execution_assigned_user") or {}).get("display_name")
-            suffix = f" — assigned to {assignee}" if assignee else ""
+            suffix = f", assigned to {assignee}" if assignee else ""
             next_exec = format_next_time(chore.get("next_estimated_execution_time"))
-            lines.append(f"  [{chore.get('chore_id')}] {chore_name} — next {next_exec}{suffix}")
+            lines.append(f"  [{chore.get('chore_id')}] {chore_name}, next {next_exec}{suffix}")
 
     if data["batteries"]:
         lines.append("Batteries:")
         for battery in data["batteries"][:5]:
             name = (battery.get("battery") or {}).get("name") or "Battery"
             next_charge = format_next_time(battery.get("next_estimated_charge_time"), "unknown")
-            lines.append(f"  [{battery.get('battery_id')}] {name} — next charge {next_charge}")
+            lines.append(f"  [{battery.get('battery_id')}] {name}, next charge {next_charge}")
 
     if data["meal_plan"]:
         lines.append("Meal plan:")
@@ -94,7 +94,7 @@ async def calendar_summary(
                 or entry.get("note")
                 or "entry"
             )
-            lines.append(f"  [{entry.get('id')}] {entry.get('day')} — {label}{meal_state(entry)}")
+            lines.append(f"  [{entry.get('id')}] {entry.get('day')}: {label}{meal_state(entry)}")
 
     return "\n".join(lines)
 

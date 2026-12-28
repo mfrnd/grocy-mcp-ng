@@ -921,7 +921,7 @@ async def test_product_details_of_a_parent_counts_and_lists_its_child_products()
     assert _field(result, "Default expiration days after freezing") == "never"
     assert _field(result, "Default expiration days after thawing") == "unchanged"
     settings = _field(result, "Settings for stock, minimums and freezing")
-    assert "min stock amounts count towards its own" in settings
+    assert "min stock amounts count toward its own" in settings
     assert _field(result, "Last price") == "0.02 per gram"
     assert _field(result, "Last used") == "never"
     assert _section(result, "Child products") == ["[23] Flour, wheat", "[24] Flour, rye (inactive)"]
@@ -930,7 +930,7 @@ async def test_product_details_of_a_parent_counts_and_lists_its_child_products()
     assert result.endswith("  Description:\nAny **wheat** flour\n\n- sifted")
 
 
-async def test_product_details_of_a_parent_says_when_an_active_child_has_another_unit():
+async def test_product_details_of_a_parent_reports_when_an_active_child_has_another_unit():
     from grocy_mcp.core.products import other_unit_note, product_details
 
     with patch("grocy_mcp.core.products.resolve_product", return_value=22):
@@ -1162,7 +1162,7 @@ async def test_product_barcode_lookup_claims_grocy_presets_only_for_grocy_s_plug
 async def test_product_barcode_lookup_needs_no_names_when_nothing_is_found(grocy, mock_api):
     from grocy_mcp.core.products import product_barcode_lookup_data
 
-    # a Grocy that does not say which plugin it has; the names are not mocked
+    # a Grocy that does not report which plugin it has; the names are not mocked
     _grocy_with_lookup(mock_api, None, config={})
     result = await product_barcode_lookup_data(grocy, "123")
     assert result == {"barcode": "123", "plugin": None, "found": False}
@@ -1325,7 +1325,7 @@ async def test_product_update_refuses_what_grocy_would_get_wrong(milk_client, kw
     milk_client.update_userfields.assert_not_called()
 
 
-async def test_product_update_says_what_was_saved_when_only_the_userfields_fail(milk_client):
+async def test_product_update_reports_what_was_saved_when_only_the_userfields_fail(milk_client):
     milk_client.update_userfields.side_effect = GrocyServerError("boom")
     with pytest.raises(GrocyValidationError, match="updated: min_stock_amount 2. But the userf"):
         await product_update(milk_client, "1", min_stock_amount=2, userfields={"organic": 1})

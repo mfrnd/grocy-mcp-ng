@@ -9,7 +9,7 @@
   from the internet.
 - **An idea or a missing feature**: open an issue with the feature request template.
 - **A question**: open a blank issue.
-- **A vulnerability**: never in a public issue. [SECURITY.md](./SECURITY.md) says how to report
+- **A vulnerability**: never in a public issue. [SECURITY.md](./SECURITY.md) describes how to report
   it in private.
 
 Help and fixes go to the latest release and to `main`. The Python and Grocy versions that are

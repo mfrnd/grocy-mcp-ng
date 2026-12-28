@@ -207,17 +207,19 @@ async def test_recipe_consume_refuses_an_ingredient_grocy_finds_short_without_an
 
 
 @pytest.mark.parametrize(
-    ("setting", "said"),
+    ("setting", "reported"),
     [({"active": 0}, "'Batter', which is inactive"), ({"no_own_stock": 1}, "no stock of its own")],
 )
-async def test_recipe_consume_refuses_a_product_grocy_could_not_book(mock_client, setting, said):
+async def test_recipe_consume_refuses_a_product_grocy_could_not_book(
+    mock_client, setting, reported
+):
     mock_client.get_recipe.return_value = {"id": 1, "name": "Pancakes", "product_id": 9}
     mock_client.get_object.return_value = {"id": 9, "name": "Batter", "active": 1, **setting}
     mock_client.get_objects.return_value = [_position("Flour", 2, 5)]
 
     with (
         patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1),
-        pytest.raises(GrocyValidationError, match=said),
+        pytest.raises(GrocyValidationError, match=reported),
     ):
         await recipe_consume(mock_client, "Pancakes")
     mock_client.consume_recipe.assert_not_called()
@@ -225,7 +227,7 @@ async def test_recipe_consume_refuses_a_product_grocy_could_not_book(mock_client
 
 @pytest.mark.parametrize("error", [GrocyValidationError, GrocyServerError])
 @pytest.mark.parametrize(
-    ("after", "said"),
+    ("after", "reported"),
     [
         ([{"id": 8}], "ingredients of recipe 'Pancakes' were deducted, but Grocy then failed"),
         ([{"id": 7}], "nothing was deducted: Grocy could not add products"),
@@ -233,8 +235,8 @@ async def test_recipe_consume_refuses_a_product_grocy_could_not_book(mock_client
     ],
     ids=["deducted", "not deducted", "unknown"],
 )
-async def test_a_failed_recipe_consume_says_whether_the_ingredients_are_gone(
-    mock_client, after, said, error
+async def test_a_failed_recipe_consume_reports_whether_the_ingredients_are_gone(
+    mock_client, after, reported, error
 ):
     log = iter([[{"id": 7}], after])
 
@@ -248,7 +250,7 @@ async def test_a_failed_recipe_consume_says_whether_the_ingredients_are_gone(
     mock_client.consume_recipe.side_effect = error("Shopping list does not exist")
     with (
         patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1),
-        pytest.raises(error, match=said),
+        pytest.raises(error, match=reported),
     ):
         await recipe_consume(mock_client, "Pancakes")
 
@@ -266,7 +268,7 @@ async def test_recipe_consume_reads_the_produced_product_before_it_consumes(mock
     mock_client.consume_recipe.assert_not_called()
 
 
-async def test_recipe_consume_says_grocy_booked_the_product_it_produces(mock_client):
+async def test_recipe_consume_reports_grocy_booked_the_product_it_produces(mock_client):
     mock_client.get_recipe.return_value = {
         "id": 1,
         "name": "Pancakes",
@@ -367,7 +369,7 @@ async def test_recipe_fulfillment_cannot_fulfill(mock_client):
     ("on_list", "not_check_shoppinglist", "covered"),
     [(1, 0, True), ("1", "0", True), (0, 0, False), ("0", "0", False), (1, 1, False)],
 )
-async def test_recipe_fulfillment_says_listed_only_when_a_list_holds_the_ingredient(
+async def test_recipe_fulfillment_reports_listed_only_when_a_list_holds_the_ingredient(
     mock_client, on_list, not_check_shoppinglist, covered
 ):
     """Grocy calls an ingredient that only needs some in stock covered in each of these cases."""
@@ -469,11 +471,11 @@ async def test_recipe_fulfillment_without_a_recipe_agrees_with_each_recipe_alone
         "Can be made:",
         "  [2] Toast",
         "  [3] Tea",
-        "  [4] Water — no ingredients to check",
+        "  [4] Water: no ingredients to check",
         "Cannot be made:",
-        "  [5] Soup — 1 product(s) missing, covered by the shopping list",
-        "  [6] Broth — 1 product(s) missing",
-        "  [1] Stew — 2 product(s) missing",
+        "  [5] Soup: 1 product(s) missing, covered by the shopping list",
+        "  [6] Broth: 1 product(s) missing",
+        "  [1] Stew: 2 product(s) missing",
     ]
     assert [i for i, text in alone.items() if "can be fulfilled" in text] == [2, 3, 4]
     assert "2 product(s) missing" in alone[1] and "shopping list" not in alone[1]
@@ -487,7 +489,7 @@ async def test_recipe_list_shows_a_short_plain_description(mock_client):
         {"id": 1, "name": "Pizza", "description": "<h1>Dough</h1><p>" + "word " * 100 + "</p>"}
     ]
     line = (await recipe_list(mock_client)).splitlines()[1]
-    assert line.startswith("  [1] Pizza — Dough word") and line.endswith("...")
+    assert line.startswith("  [1] Pizza: Dough word") and line.endswith("...")
     assert len(line) < 130
 
 
@@ -543,7 +545,7 @@ async def test_recipe_details_shows_what_is_set_in_the_recipe(mock_client):
         "  Base servings: 4 (the amounts below are for these)",
         "  Desired servings: 2 (what is consumed, checked and put on a list)",
         "  Makes: 'Salt' (ID 3), 1 g to stock per serving consumed",
-        "  What is on a shopping list already does not count for it",
+        "  The items already on a shopping list do not count for it",
         "  Picture: pancakes.jpg",
         "  Includes, with their own ingredients:",
         "    - 0.5 serving(s) of 'Omelette' (ID 2)",
@@ -674,9 +676,9 @@ async def test_recipe_consume_preview(mock_client):
     with patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1):
         result = await recipe_consume_preview(mock_client, "Pancakes")
     assert result.splitlines()[1:] == [
-        "  Flour: 2 — OK",
-        "  Egg: 3 — SHORT (have 1)",
-        "  Salt: 1 — nothing deducted, NOT IN STOCK",
+        "  Flour: 2, OK",
+        "  Egg: 3, SHORT (have 1)",
+        "  Salt: 1, nothing deducted, NOT IN STOCK",
         (
             "Short: Egg (short 2), Salt (not in stock). Consuming is refused unless "
             "allow_partial is set (--allow-partial in the CLI); with it, Grocy deducts what is "
@@ -882,7 +884,7 @@ async def test_recipe_copy_whose_rename_fails_is_an_error_with_the_copys_id(mock
     assert "Do not copy it again" in str(error.value)
 
 
-async def test_recipe_copy_that_times_out_without_a_new_recipe_says_to_look_first(mock_client):
+async def test_recipe_copy_that_times_out_without_a_new_recipe_reports_to_look_first(mock_client):
     _copying_grocy(mock_client, [8, 8])
     mock_client.copy_recipe.side_effect = GrocyServerError("timed out")
 
@@ -890,7 +892,7 @@ async def test_recipe_copy_that_times_out_without_a_new_recipe_says_to_look_firs
         await recipe_copy(mock_client, "Pancakes")
 
 
-async def test_recipe_copy_says_when_it_cannot_check_for_a_copy(mock_client):
+async def test_recipe_copy_reports_when_it_cannot_check_for_a_copy(mock_client):
     _copying_grocy(mock_client, [8, GrocyServerError("still down")])
     mock_client.copy_recipe.side_effect = GrocyServerError("timed out")
 
