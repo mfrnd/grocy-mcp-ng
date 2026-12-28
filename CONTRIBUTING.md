@@ -26,6 +26,7 @@ uv run --locked ruff check src tests testbed
 uv run --locked ruff format --check src tests testbed
 uv run --locked mypy
 uv run --locked suppression-review lint
+bash .github/scripts/check-commit-messages.sh
 uv run --locked pytest -n 8
 ```
 
@@ -180,7 +181,7 @@ its own.
 - No link to a session and no footer of a tool, in a commit or in a pull request: no
   `Claude-Session:` line, no link to a session on `claude.ai` and no "Generated with" line, also
   where the tool asks for them. Only one person can open such a link. `Co-Authored-By` stays,
-  because it names the author.
+  because it names the author. The gate refuses such a commit message.
 - Whoever makes a commit here is its author and committer, also when it adopts work from another
   fork (see below).
 

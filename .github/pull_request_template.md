@@ -23,9 +23,9 @@ then the reason for its shape. Leave out what the diff already shows. -->
 <!-- The checks that ran, and the machine. The local checks are
 `uv run --locked ruff check src tests testbed`,
 `uv run --locked ruff format --check src tests testbed`, `uv run --locked mypy`,
-`uv run --locked suppression-review lint` and
-`uv run --locked pytest -n 8`; CI's `gate passed` runs them all plus the testbed and the build. Name the
-test that fails without the change, and separate measurements from assumptions. -->
+`uv run --locked suppression-review lint`, `bash .github/scripts/check-commit-messages.sh` and
+`uv run --locked pytest -n 8`; CI's `gate passed` runs them all plus the testbed and the build.
+Name the test that fails without the change, and separate measurements from assumptions. -->
 
 ## Review notes
 
