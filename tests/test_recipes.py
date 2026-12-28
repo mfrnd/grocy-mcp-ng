@@ -469,11 +469,11 @@ async def test_recipe_fulfillment_without_a_recipe_agrees_with_each_recipe_alone
         "Can be made:",
         "  [2] Toast",
         "  [3] Tea",
-        "  [4] Water — no ingredients to check",
+        "  [4] Water: no ingredients to check",
         "Cannot be made:",
-        "  [5] Soup — 1 product(s) missing, covered by the shopping list",
-        "  [6] Broth — 1 product(s) missing",
-        "  [1] Stew — 2 product(s) missing",
+        "  [5] Soup: 1 product(s) missing, covered by the shopping list",
+        "  [6] Broth: 1 product(s) missing",
+        "  [1] Stew: 2 product(s) missing",
     ]
     assert [i for i, text in alone.items() if "can be fulfilled" in text] == [2, 3, 4]
     assert "2 product(s) missing" in alone[1] and "shopping list" not in alone[1]
@@ -487,7 +487,7 @@ async def test_recipe_list_shows_a_short_plain_description(mock_client):
         {"id": 1, "name": "Pizza", "description": "<h1>Dough</h1><p>" + "word " * 100 + "</p>"}
     ]
     line = (await recipe_list(mock_client)).splitlines()[1]
-    assert line.startswith("  [1] Pizza — Dough word") and line.endswith("...")
+    assert line.startswith("  [1] Pizza: Dough word") and line.endswith("...")
     assert len(line) < 130
 
 
@@ -674,9 +674,9 @@ async def test_recipe_consume_preview(mock_client):
     with patch("grocy_mcp.core.recipes.resolve_recipe", return_value=1):
         result = await recipe_consume_preview(mock_client, "Pancakes")
     assert result.splitlines()[1:] == [
-        "  Flour: 2 — OK",
-        "  Egg: 3 — SHORT (have 1)",
-        "  Salt: 1 — nothing deducted, NOT IN STOCK",
+        "  Flour: 2, OK",
+        "  Egg: 3, SHORT (have 1)",
+        "  Salt: 1, nothing deducted, NOT IN STOCK",
         (
             "Short: Egg (short 2), Salt (not in stock). Consuming is refused unless "
             "allow_partial is set (--allow-partial in the CLI); with it, Grocy deducts what is "

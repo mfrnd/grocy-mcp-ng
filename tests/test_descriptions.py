@@ -154,7 +154,7 @@ def test_whole_descriptions_are_indented_blocks_that_end_at_the_next_label():
         "    Cook",
     ]
     assert list_lines([("[3] Rice", "Cook"), ("[2] Tea", "")], full=False) == [
-        "  [3] Rice — Cook",
+        "  [3] Rice: Cook",
         "  [2] Tea",
     ]
 

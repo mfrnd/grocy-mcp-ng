@@ -34,7 +34,7 @@ async def test_task_list():
     assert "Buy groceries" in result
     assert "Call dentist" in result
     assert "due: 2026-04-05" in result
-    assert "Call dentist — category: Health — Before noon" in result
+    assert "Call dentist, category: Health, description: Before noon" in result
     assert "assigned to: Alex" in result
 
 

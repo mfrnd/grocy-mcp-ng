@@ -105,13 +105,15 @@ async def meal_plan_list(client: GrocyClient) -> str:
         if meal_type:
             parts.append(f"({meal_type})")
         if meal_name:
-            parts.append(f"— {meal_name}{meal_state(entry)}")
+            parts[-1] += ":"
+            parts.append(f"{meal_name}{meal_state(entry)}")
         elif state := meal_state(entry):
             parts.append(state.lstrip(", "))
         if section_name:
             parts.append(f"[{section_name}]")
         if note:
-            parts.append(f"— {note}")
+            parts[-1] += ":"
+            parts.append(note)
 
         lines.append(" ".join(parts))
 
@@ -449,5 +451,5 @@ async def meal_plan_summary(
         section_name = entry.get("section_name")
         section_suffix = f" [{section_name}]" if section_name else ""
         name = f"{label}{meal_state(entry)}{section_suffix}"
-        lines.append(f"  [{entry.get('id')}] {entry.get('day')} — {name}")
+        lines.append(f"  [{entry.get('id')}] {entry.get('day')}: {name}")
     return "\n".join(lines)

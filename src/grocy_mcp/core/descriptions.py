@@ -194,7 +194,7 @@ def list_lines(items: Iterable[tuple[str, str]], full: bool) -> list[str]:
     lines: list[str] = []
     for label, description in items:
         if not full:
-            lines.append(f"  {label} — {description}" if description else f"  {label}")
+            lines.append(f"  {label}: {description}" if description else f"  {label}")
             continue
         if lines:
             lines.append("")

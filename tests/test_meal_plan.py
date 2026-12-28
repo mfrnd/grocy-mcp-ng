@@ -68,9 +68,9 @@ async def test_a_planned_product_is_shown_by_its_name():
     client.get_tasks.return_value = client.get_chores.return_value = []
     client.get_batteries.return_value = []
 
-    assert "[3] 2026-04-06 (product) — Skyr" in await meal_plan_list(client)
-    assert "[3] 2026-04-06 — Skyr" in await meal_plan_summary(client)
-    assert "[3] 2026-04-06 — Skyr" in await calendar_summary(client)
+    assert "[3] 2026-04-06 (product): Skyr" in await meal_plan_list(client)
+    assert "[3] 2026-04-06: Skyr" in await meal_plan_summary(client)
+    assert "[3] 2026-04-06: Skyr" in await calendar_summary(client)
 
 
 async def test_meal_plan_list_empty():
@@ -140,17 +140,17 @@ async def test_the_plan_shows_servings_and_what_is_done():
     client.get_batteries.return_value = []
 
     assert (await meal_plan_list(client)).splitlines()[1:] == [
-        "  [1] 2026-04-05 (recipe) — Pancakes, 2.5 servings (done)",
-        "  [2] 2026-04-06 (recipe) — Pancakes, 1 serving",
-        "  [3] 2026-04-07 (note) — Out",
-        "  [4] 2026-04-08 (note) (done) — Rest",
+        "  [1] 2026-04-05 (recipe): Pancakes, 2.5 servings (done)",
+        "  [2] 2026-04-06 (recipe): Pancakes, 1 serving",
+        "  [3] 2026-04-07 (note): Out",
+        "  [4] 2026-04-08 (note) (done): Rest",
     ]
     for summary in (await meal_plan_summary(client), await calendar_summary(client)):
         assert summary.splitlines()[-4:] == [
-            "  [1] 2026-04-05 — Pancakes, 2.5 servings (done)",
-            "  [2] 2026-04-06 — Pancakes, 1 serving",
-            "  [3] 2026-04-07 — Out",
-            "  [4] 2026-04-08 — Rest (done)",
+            "  [1] 2026-04-05: Pancakes, 2.5 servings (done)",
+            "  [2] 2026-04-06: Pancakes, 1 serving",
+            "  [3] 2026-04-07: Out",
+            "  [4] 2026-04-08: Rest (done)",
         ]
 
 

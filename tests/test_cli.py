@@ -320,7 +320,7 @@ def test_recipe_create_invalid_ingredients_json():
 def test_cli_stock_overview_produces_formatted_output():
     """CLI stock overview should produce the actual formatted output, not just 'ok'."""
     with patch("grocy_mcp.cli.app.stock_overview", new_callable=AsyncMock) as mock_fn:
-        mock_fn.return_value = "Current stock:\n  [1] Milk — 3"
+        mock_fn.return_value = "Current stock:\n  [1] Milk: 3"
         with patch("grocy_mcp.cli.app._client") as mock_cf:
             mock_cf.return_value.__aenter__.return_value = MagicMock()
             result = runner.invoke(app, ["stock", "overview"])
@@ -437,7 +437,7 @@ def test_cli_location_list_command():
 def test_cli_meal_plan_list_command():
     """Meal plan list should work through the CLI."""
     with patch("grocy_mcp.cli.app.meal_plan_list", new_callable=AsyncMock) as mock_fn:
-        mock_fn.return_value = "Meal plan:\n  [1] 2026-04-05 — Pancakes"
+        mock_fn.return_value = "Meal plan:\n  [1] 2026-04-05: Pancakes"
         with patch("grocy_mcp.cli.app._client") as mock_cf:
             mock_cf.return_value.__aenter__.return_value = MagicMock()
             result = runner.invoke(app, ["meal-plan", "list"])
@@ -449,9 +449,7 @@ def test_cli_meal_plan_list_command():
 def test_cli_recipe_preview_command():
     """Recipe preview should work through the CLI."""
     with patch("grocy_mcp.cli.app.recipe_consume_preview", new_callable=AsyncMock) as mock_fn:
-        mock_fn.return_value = (
-            "Preview — consuming recipe 'Pancakes' would deduct:\n  Flour: 2 — OK"
-        )
+        mock_fn.return_value = "Preview: consuming recipe 'Pancakes' would deduct:\n  Flour: 2, OK"
         with patch("grocy_mcp.cli.app._client") as mock_cf:
             mock_cf.return_value.__aenter__.return_value = MagicMock()
             result = runner.invoke(app, ["recipe", "consume-preview", "Pancakes"])

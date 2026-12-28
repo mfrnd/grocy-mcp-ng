@@ -84,13 +84,13 @@ async def test_stock_expiring_lists_each_kind_of_due_date_once(mock_client):
     mock_client.get_volatile_stock.assert_awaited_once_with(3)
     assert result.splitlines() == [
         "Expired (use-by date passed):",
-        "  [3] Chicken — 0.5 in stock, due 2026-12-18",
+        "  [3] Chicken: 0.5 in stock, due 2026-12-18",
         "Overdue (best-before date passed):",
-        "  [2] Bread — 1 in stock, due 2026-12-17",
+        "  [2] Bread: 1 in stock, due 2026-12-17",
         "Due soon:",
-        "  [1] Milk — 2 in stock, due 2026-12-21",
+        "  [1] Milk: 2 in stock, due 2026-12-21",
         "Missing (below min stock):",
-        "  [4] Rice — 2 short",
+        "  [4] Rice: 2 short",
     ]
 
 
@@ -975,10 +975,10 @@ async def test_stock_overview_rounds_and_hides_float_noise_rows(mock_client):
         {"product_id": 3, "amount": 12.345678, "product": {"name": "Flour"}},
     ]
     result = await stock_overview(mock_client)
-    assert "Paper towel — 1" in result
+    assert "Paper towel: 1" in result
     assert "1.0000000" not in result
     assert "Phantom" not in result
-    assert "Flour — 12.345678" in result
+    assert "Flour: 12.345678" in result
     assert "(1 zero-amount row hidden)" in result
 
 
@@ -1355,7 +1355,7 @@ async def test_undo_of_a_transaction_lists_every_booking_it_undid():
     client = _FakeTransactionClient({**_RECIPE[0], "undone": 1}, *_RECIPE[1:])
     # by a booking undone before: the others of its transaction are still undone
     lines = (await stock_undo(client, 20, whole_transaction=True)).splitlines()
-    assert lines[1:3] == ["  [22] Milk — consume -0.5", "  [21] Milk — consume -2"]
+    assert lines[1:3] == ["  [22] Milk: consume -0.5", "  [21] Milk: consume -2"]
     assert "Undone already before this: 20." in lines
     with pytest.raises(GrocyValidationError, match="undone already"):
         await stock_undo(client, 20, whole_transaction=True)
@@ -1413,7 +1413,7 @@ async def test_undo_of_a_transaction_names_the_amount_removed_for_each_add():
     lines = (await stock_undo(client, 30, whole_transaction=True)).splitlines()
     assert lines[1].endswith("(Grocy removed 0 from stock)")
     assert lines[2].endswith("(Grocy removed 0.75 from stock)")
-    assert lines[3] == "  [30] Flour — purchase 1"
+    assert lines[3] == "  [30] Flour: purchase 1"
 
 
 def _transfer(first_id, amount, source, target, **fields):
@@ -2264,8 +2264,8 @@ async def test_stock_overview_counts_a_parent_with_its_child_products(mock_clien
         },
     ]
     result = await stock_overview(mock_client)
-    assert "[7] Milk — 5 with its child products (0 of its own)" in result
-    assert "[11] Whole milk — 2" in result
+    assert "[7] Milk: 5 with its child products (0 of its own)" in result
+    assert "[11] Whole milk: 2" in result
     assert "hidden" not in result
 
 
@@ -2314,7 +2314,7 @@ async def test_stock_barcode_of_a_parent_counts_and_lists_its_child_products(moc
     _parent_and_children(mock_client)
     result = await stock_barcode(mock_client, "4006381333931")
     assert result.startswith(
-        "Barcode 4006381333931: Milk — 5 Pack in stock with its child products (0 of its own).\n"
+        "Barcode 4006381333931: Milk, 5 Pack in stock with its child products (0 of its own).\n"
         "  Child products:\n"
         "    [11] Whole milk: 2 Pack, next best before 2026-12-30\n"
     )

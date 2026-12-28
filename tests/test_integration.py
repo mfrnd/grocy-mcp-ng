@@ -610,7 +610,7 @@ async def test_task_update_empties_what_clear_names(grocy):
         grocy, task["id"], due_date="2026-12-30", category="Groceries", assigned_to=user
     )
     line = next(row for row in (await tasks.task_list(grocy)).splitlines() if "Wipe" in row)
-    assert "due: 2026-12-30 — category: Groceries — assigned to:" in line
+    assert "due: 2026-12-30, category: Groceries, assigned to:" in line
     await tasks.task_update(
         grocy, task["id"], clear=["due_date", "category", "assigned_to", "description"]
     )
@@ -763,7 +763,7 @@ async def test_a_planned_product_shows_and_counts_for_the_shopping_list(grocy):
     line = next(
         row for row in (await meal_plan.meal_plan_list(grocy)).splitlines() if "Rice" in row
     )
-    assert "(product) — Rice, 5000 in its stock unit" in line
+    assert "(product): Rice, 5000 in its stock unit" in line
     await shopping.shopping_list_clear(grocy, 1)
     await meal_plan.meal_plan_add_to_shopping_list(grocy)
     rice = (await _by_name(grocy, "products"))["Rice"]["id"]

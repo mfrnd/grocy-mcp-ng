@@ -50,7 +50,7 @@ def _chore_name(entry: dict) -> str:
 def _assigned_text(entry: dict) -> str:
     """Whose turn it is, for a line of a list; empty when it is nobody's."""
     user = entry.get("next_execution_assigned_user") or {}
-    return f" — assigned to: {user['display_name']}" if user.get("display_name") else ""
+    return f", assigned to: {user['display_name']}" if user.get("display_name") else ""
 
 
 async def chore_list(client: GrocyClient) -> str:
@@ -63,7 +63,7 @@ async def chore_list(client: GrocyClient) -> str:
     for entry in chores:
         next_exec = format_next_time(entry.get("next_estimated_execution_time"))
         lines.append(
-            f"  [{entry.get('chore_id')}] {_chore_name(entry)} — next: {next_exec}"
+            f"  [{entry.get('chore_id')}] {_chore_name(entry)}, next: {next_exec}"
             f"{_assigned_text(entry)}"
         )
 
@@ -87,7 +87,7 @@ async def chore_overdue(client: GrocyClient) -> str:
     lines = ["Overdue chores:"]
     for entry in overdue:
         lines.append(
-            f"  [{entry.get('chore_id')}] {_chore_name(entry)} — was due: "
+            f"  [{entry.get('chore_id')}] {_chore_name(entry)}, was due: "
             f"{entry['next_estimated_execution_time']}{_assigned_text(entry)}"
         )
 

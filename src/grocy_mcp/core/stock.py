@@ -63,7 +63,7 @@ async def stock_overview(client: GrocyClient) -> str:
         if parent:
             own = format_amount(tidy_amount(item.get("amount")) or 0)
             shown = f"{shown} with its child products ({own} of its own)"
-        lines.append(f"  [{item.get('product_id', '?')}] {name} — {shown}")
+        lines.append(f"  [{item.get('product_id', '?')}] {name}: {shown}")
     if hidden:
         lines.append(f"  {zero_rows_note(hidden)}")
     return "\n".join(lines)
@@ -103,7 +103,7 @@ async def stock_expiring(client: GrocyClient, days: int | None = None) -> str:
             name = (item.get("product") or {}).get("name", f"Product {item.get('product_id')}")
             amount = format_amount(item.get("amount") or 0)
             due = format_due_date(item.get("best_before_date"))
-            lines.append(f"  [{item.get('product_id', '?')}] {name} — {amount} in stock, due {due}")
+            lines.append(f"  [{item.get('product_id', '?')}] {name}: {amount} in stock, due {due}")
 
     missing = volatile.get("missing_products") or []
     if missing:
@@ -111,7 +111,7 @@ async def stock_expiring(client: GrocyClient, days: int | None = None) -> str:
     for item in missing:  # this list has its own shape: id, name and amount_missing
         name = item.get("name", f"Product {item.get('id')}")
         short = format_amount(item.get("amount_missing") or 0)
-        lines.append(f"  [{item.get('id', '?')}] {name} — {short} short")
+        lines.append(f"  [{item.get('id', '?')}] {name}: {short} short")
 
     if not lines:
         return "No products due soon, overdue, expired or below minimum stock."
@@ -1126,14 +1126,14 @@ async def stock_barcode(client: GrocyClient, barcode: str) -> str:
     name = product.get("name", f"Barcode {barcode}")
     if not is_truthy_value(info.get("has_childs")) or "id" not in product:
         amount = format_amount(info.get("stock_amount") or 0)
-        return f"Barcode {barcode}: {name} — {amount} in stock."
+        return f"Barcode {barcode}: {name}, {amount} in stock."
     total = format_amount(split_amounts(info, with_children=True)[0])
     own = format_amount(split_amounts(info)[0])
     unit = (info.get("quantity_unit_stock") or {}).get("name", "")
     children = await child_stock(client, info)
     amount = f"{total} {unit}".rstrip()
     lines = [
-        f"Barcode {barcode}: {name} — {amount} in stock with its child products ({own} of its own)."
+        f"Barcode {barcode}: {name}, {amount} in stock with its child products ({own} of its own)."
     ]
     if children.lines:
         lines += _children_lines(children, unit)
@@ -1452,7 +1452,7 @@ async def _undo_transaction(client: GrocyClient, booking: dict) -> str:
     def line(row: dict) -> str:
         name = names.get(row["product_id"]) or f"Product {row['product_id']}"
         amount = format_amount(float(row.get("amount") or 0))
-        return f"  [{row['id']}] {name} — {row.get('transaction_type')} {amount}"
+        return f"  [{row['id']}] {name}: {row.get('transaction_type')} {amount}"
 
     listed, other_amount = [], False
     for row in undone:

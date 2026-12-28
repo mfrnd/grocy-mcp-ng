@@ -36,10 +36,10 @@ async def shopping_list_view(client: GrocyClient, list_id: int = 1) -> str:
         # beside the name, as at the end of the line it would read like a note
         done = _done(item)
         if product_id is None:
-            line = f"  [{item['id']}] {note or '(empty note)'}{done} — {amount} (note)"
+            line = f"  [{item['id']}] {note or '(empty note)'}{done}: {amount} (note)"
         else:
             name = name_map.get(product_id, f"Product {product_id}")
-            line = f"  [{item['id']}] {name}{done} — {amount}"
+            line = f"  [{item['id']}] {name}{done}: {amount}"
             if note:
                 line += f" ({note})"
         lines.append(line)

@@ -43,7 +43,7 @@ async def test_a_battery_without_a_charge_interval_is_never_due():
     client.get_battery.return_value = {"battery": {"id": 1, "name": "Remote"}, **never}
     client.get_local_time.return_value = datetime(2026, 12, 19, 18, 30)
 
-    assert await battery_list(client) == "Batteries:\n  [1] Remote — next charge: not scheduled"
+    assert await battery_list(client) == "Batteries:\n  [1] Remote, next charge: not scheduled"
     assert "2999" not in await battery_details(client, "1")
     assert await battery_due_data(client, days=400_000) == []
 
@@ -55,7 +55,7 @@ async def test_a_battery_never_charged_is_not_called_unscheduled():
     client.get_batteries.return_value = [{"battery_id": 1, "next_estimated_charge_time": None}]
     client.get_battery.return_value = {"battery": battery, "next_estimated_charge_time": None}
 
-    assert await battery_list(client) == "Batteries:\n  [1] Remote — next charge: unknown"
+    assert await battery_list(client) == "Batteries:\n  [1] Remote, next charge: unknown"
     assert "next_estimated_charge_time: unknown" in await battery_details(client, "1")
 
 

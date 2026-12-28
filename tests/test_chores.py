@@ -51,9 +51,9 @@ def mock_client():
 async def test_chore_lists_say_whose_turn_it_is(mock_client):
     alex = {"next_execution_assigned_user": {"id": 1, "display_name": "Alex"}}
     mock_client.get_chores.return_value = [mock_client.get_chores.return_value[0] | alex]
-    due = "2026-01-01 10:00:00 — assigned to: Alex"
-    assert f"  [1] Vacuum — next: {due}" in (await chore_list(mock_client)).splitlines()
-    assert f"  [1] Vacuum — was due: {due}" in (await chore_overdue(mock_client)).splitlines()
+    due = "2026-01-01 10:00:00, assigned to: Alex"
+    assert f"  [1] Vacuum, next: {due}" in (await chore_list(mock_client)).splitlines()
+    assert f"  [1] Vacuum, was due: {due}" in (await chore_overdue(mock_client)).splitlines()
 
 
 async def test_chore_list(mock_client):
@@ -67,9 +67,9 @@ async def test_chore_list(mock_client):
     result = await chore_list(mock_client)
     assert result.splitlines() == [
         "Chores:",
-        "  [1] Vacuum — next: 2026-01-01 10:00:00",
-        "  [2] Mop floors — next: 2099-01-01 10:00:00",
-        "  [3] Defrost — next: not scheduled",
+        "  [1] Vacuum, next: 2026-01-01 10:00:00",
+        "  [2] Mop floors, next: 2099-01-01 10:00:00",
+        "  [3] Defrost, next: not scheduled",
     ]
 
 
@@ -89,7 +89,7 @@ async def test_chore_overdue_goes_by_grocys_local_time(mock_client):
     # 18:30 where Grocy runs, whatever this machine's clock or time zone says
     mock_client.get_local_time.return_value = datetime(2026, 12, 19, 18, 30)
     result = await chore_overdue(mock_client)
-    assert result.splitlines() == ["Overdue chores:", "  [1] Bins — was due: 2026-12-19 18:00:00"]
+    assert result.splitlines() == ["Overdue chores:", "  [1] Bins, was due: 2026-12-19 18:00:00"]
 
 
 @pytest.mark.parametrize(

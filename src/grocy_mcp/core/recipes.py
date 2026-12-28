@@ -299,9 +299,9 @@ async def _fulfillment_of_all(client: GrocyClient) -> str:
         if missing := len(_shortfalls(positions)):
             covered = _on_shopping_list(recipe, positions)
             note = ", covered by the shopping list" if covered else ""
-            short.append((missing, f"{label} — {missing} product(s) missing{note}"))
+            short.append((missing, f"{label}: {missing} product(s) missing{note}"))
         else:
-            ready.append(label if positions else f"{label} — no ingredients to check")
+            ready.append(label if positions else f"{label}: no ingredients to check")
 
     lines = ["Can be made:", *(ready or ["  none"])]
     if short:
@@ -437,11 +437,11 @@ async def recipe_consume_preview(client: GrocyClient, recipe: str) -> str:
     recipe_id = await resolve_recipe(client, recipe)
     positions = await _resolved_positions(client, recipe_id, await client.get_recipe(recipe_id))
     if not positions:
-        return f"Recipe '{recipe}' has no ingredients — nothing to consume."
+        return f"Recipe '{recipe}' has no ingredients, so there is nothing to consume."
     if any(map(_no_amount, positions)):
         return f"Recipe '{recipe}' cannot be consumed: {NO_SERVINGS}."
 
-    lines = [f"Preview — consuming recipe '{recipe}' would deduct:"]
+    lines = [f"Preview: consuming recipe '{recipe}' would deduct:"]
     for pos in positions:
         name = pos.get("product_name", f"Product {pos.get('product_id')}")
         needed = pos.get("recipe_amount") or 0
@@ -454,7 +454,7 @@ async def recipe_consume_preview(client: GrocyClient, recipe: str) -> str:
             status = "OK"
         else:
             status = f"SHORT (have {format_amount(in_stock)})"
-        lines.append(f"  {name}: {format_amount(needed)} — {status}")
+        lines.append(f"  {name}: {format_amount(needed)}, {status}")
 
     if short := _shortfalls(positions):
         lines.append(

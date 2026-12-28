@@ -186,14 +186,14 @@ async def workflow_match_products_preview(client: GrocyClient, items: list[dict]
         if item["status"] == "matched":
             lines.append(
                 f"  [{item['input_index']}] {item['label']}: matched to "
-                f"{item['matched_product_name']} (ID {item['matched_product_id']}) - {amount}{unit_suffix}"
+                f"{item['matched_product_name']} (ID {item['matched_product_id']}), {amount}{unit_suffix}"
             )
         elif item["status"] == "ambiguous":
             candidates = ", ".join(
                 f"{candidate['name']} (ID {candidate['product_id']})"
                 for candidate in item.get("candidates", [])
             )
-            lines.append(f"  [{item['input_index']}] {item['label']}: ambiguous - {candidates}")
+            lines.append(f"  [{item['input_index']}] {item['label']}: ambiguous: {candidates}")
         else:
             lines.append(f"  [{item['input_index']}] {item['label']}: unmatched")
     return "\n".join(lines)
@@ -223,7 +223,7 @@ async def workflow_stock_intake_preview(client: GrocyClient, items: list[dict] |
                 for candidate in item.get("candidates", [])
             )
             lines.append(
-                f"  [{item['input_index']}] {item['label']}: confirm product match - {candidates}"
+                f"  [{item['input_index']}] {item['label']}: confirm product match: {candidates}"
             )
         else:
             lines.append(f"  [{item['input_index']}] {item['label']}: no Grocy product match")
@@ -552,7 +552,7 @@ async def workflow_stock_apply(client: GrocyClient, actions: list[dict] | object
     for r in result["results"]:
         status = "ok" if r["ok"] else ("PARTIAL" if r.get("partial") else "FAILED")
         lines.append(
-            f"  [{r['index']}] {r['action']} {r.get('product', '')}: {status} - "
+            f"  [{r['index']}] {r['action']} {r.get('product', '')}: {status}: "
             f"{r.get('message') or r.get('error')}"
         )
     return "\n".join(lines)
