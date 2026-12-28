@@ -52,6 +52,10 @@ jobs:
     permissions:
       contents: read
       security-events: write
+    env:
+      # On a pull request the action otherwise leaves out most data-flow findings that neither start
+      # nor end on a changed line, so a pull request that only takes away a check could pass.
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: false
     strategy:
       fail-fast: false
       matrix:
