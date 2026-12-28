@@ -101,8 +101,8 @@ not only on the lines a pull request changes.
 - A finding in a workflow cannot be suppressed, because CodeQL has no suppression query for GitHub
   Actions. It is fixed.
 - On `main` and on the weekly run, the alert of every suppressed finding is dismissed in the
-  Security tab with the reason from its comment, and opened again once the code no longer
-  suppresses it.
+  Security tab with the reason from its comment, gets the new reason when that is reworded, and is
+  opened again once the code no longer suppresses it.
 - A pull request from a fork gets the same review. Its author may resolve the threads too, so on
   such a pull request a resolved thread is no approval: the maintainer reads the comment that lists
   the suppressions before merging.

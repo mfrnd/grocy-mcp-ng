@@ -14,9 +14,10 @@
 #
 # **A pull request's upload leaves out what the code suppresses**, so no suppressed finding becomes
 # an alert there. On main and on the weekly run everything is uploaded, the alert of each suppressed
-# finding is dismissed with the reason its comment gives, and every alert dismissed that way that
-# the code no longer suppresses is opened again, so the Security tab lists exactly the suppressions
-# in the code. suppressions.yml has each suppression in a pull request reviewed.
+# finding is dismissed with the reason its comment gives, also when that is reworded, and every
+# alert dismissed that way that the code no longer suppresses is opened again, so the Security tab
+# lists exactly the suppressions in the code. suppressions.yml has each suppression in a pull
+# request reviewed.
 #
 # **No build**: both languages are analysed from source (`build-mode: none`). The CodeQL is the one
 # the pinned action ships (`tools: linked`), so a new version arrives in Dependabot's pull request
@@ -52,6 +53,10 @@ jobs:
     permissions:
       contents: read
       security-events: write
+    env:
+      # On a pull request the action otherwise leaves out most data-flow findings that neither start
+      # nor end on a changed line, so a pull request that only takes away a check could pass.
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: false
     strategy:
       fail-fast: false
       matrix:
@@ -103,6 +108,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: mfrnd/suppression-review/judge@dc6908e1e71112c004d6249394fe7cdb2639bd8a # v0.1.1
+      - uses: mfrnd/suppression-review/judge@e5de0c9025a3e4b8c1b5aba5992d0eaff0cc7218 # v0.2.0
         with:
           analysis: ${{ needs.analyze.result }}
