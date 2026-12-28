@@ -3291,8 +3291,9 @@ def main() -> None:
     parser.add_argument(
         "--allowed-hosts",
         help="Comma-separated host names that streamable-http requests may name in their Host "
-        "header besides 127.0.0.1, localhost, ::1 and the --host address (also "
-        "GROCY_MCP_ALLOWED_HOSTS), such as the public name a reverse proxy passes on; * and ? "
+        "header besides 127.0.0.1, localhost, ::1 and the address at which the connection "
+        "arrives (also GROCY_MCP_ALLOWED_HOSTS), such as the public name a reverse proxy passes "
+        "on; * and ? "
         "are wildcards (*.example.com), * alone allows any name. Giving it turns the Host check "
         "on at any --host; without it, only a loopback --host such as the default is checked.",
     )

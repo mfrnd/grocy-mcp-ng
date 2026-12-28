@@ -20,7 +20,6 @@ file.
 - **The server takes no key as an argument**, because other users of a machine can often see the
   arguments of a running process. An address that holds a password belongs in `GROCY_URL` or the
   config file for the same reason.
-
 - **An agent should have a Grocy user of its own**, with only the rights it needs, and a key that
   expires: a Grocy key is long-lived and has all rights of its user.
 

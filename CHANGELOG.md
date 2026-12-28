@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the approval of tools are in the new page `docs/configuration.md`
 - `CONTRIBUTING.md` has rules for wording, titles and files, and the gate refuses a commit message
   with a link to a session or the footer of a tool
-- The text output has a colon or a comma where it had a long dash, as in `[1] Milk: 3`
+- The text output has a colon or a comma where it had a long dash, as in `[1] Milk: 3`, also in the
+  `result` text of `--json`. A script that splits these lines needs the new form
 - Tool descriptions, help texts, messages and the documentation follow the rules for wording in
   `CONTRIBUTING.md`, such as American spelling
 
@@ -21,8 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The documentation names the config file's path on Windows as it is,
   `%LOCALAPPDATA%\grocy-mcp\grocy-mcp\config.toml`. A file at the path given before was ignored
-- The documentation of `--allowed-hosts` no longer claims that a client needs the server's own LAN
-  address in the list, which is always accepted outside a container
+- The documentation and the help of `--allowed-hosts` no longer claim that a client needs the
+  server's own LAN address in the list, which is always accepted outside a container
 - An edit of the title or text of a merged pull request no longer has the check `suppressions
   reviewed` open threads or write a comment there
 

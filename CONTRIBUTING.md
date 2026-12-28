@@ -30,8 +30,8 @@ bash .github/scripts/check-commit-messages.sh
 uv run --locked pytest -n 8
 ```
 
-The `gate` workflow runs these too, plus a check of the commit messages, the deterministic testbed
-suite, the integration tests and the build. Every merge to `main` requires its `gate passed` check.
+The `gate` workflow runs these too, plus the deterministic testbed suite, the integration tests and
+the build. Every merge to `main` requires its `gate passed` check.
 `-n 8` runs the tests in eight processes; CI leaves it out and runs them one after another.
 
 One test file or one test: `uv run --locked pytest tests/test_stock.py -v`,
