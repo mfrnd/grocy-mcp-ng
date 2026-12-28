@@ -1645,16 +1645,16 @@ wheels = [
 
 [[package]]
 name = "suppression-review"
-version = "0.2.0"
+version = "0.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "tree-sitter" },
     { name = "tree-sitter-c-sharp" },
     { name = "tree-sitter-python" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f1/53/03db536eab1e3f606ea53b0b22e691e765c7d70578fb7371bc54d3d041d2/suppression_review-0.2.0.tar.gz", hash = "sha256:f8f13982168f484ce51c6087a9a57d539d8afb4ea34a6d9e58fadd4ddc191bbe", size = 29325, upload-time = "2026-12-28T05:05:08.333Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/85/9a/d4d136c476de2b4504c282f6c6c797ef6f536c95392960ac76e3e49291d7/suppression_review-0.2.1.tar.gz", hash = "sha256:bd5cff0ab592651922e3ed767a2a9d2d4c69ce333a5d6dc0aed05f0977230118", size = 29733, upload-time = "2026-12-28T15:51:36.395Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6f/24/39e8c2bab03fb98d08aa8276c29fa9f4af5c7706bd3a8f95c5640602a2a1/suppression_review-0.2.0-py3-none-any.whl", hash = "sha256:a317ea80bc08f319bdeb68f5f9e1c868c27875f8c507ed6197a857c85c155632", size = 32530, upload-time = "2026-12-28T05:05:06.983Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/6b/129cd58bdd1c4f8118ae3d3e9f141678f3629c7796448c3151f5a6e85d63/suppression_review-0.2.1-py3-none-any.whl", hash = "sha256:a1cee81f0a23392dd0497fa41ca7ff7333f93d0ffe9606f739ae6699dd9ae4a0", size = 32820, upload-time = "2026-12-28T15:51:35.151Z" },
 ]
 
 [[package]]
