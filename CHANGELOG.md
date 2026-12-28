@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README is about half as long. Its details on the settings, the HTTP server, the toolsets and
   the approval of tools are in the new page `docs/configuration.md`
 
+### Fixed
+
+- The documentation names the config file's path on Windows as it is,
+  `%LOCALAPPDATA%\grocy-mcp\grocy-mcp\config.toml`. A file at the path given before was ignored
+- The documentation of `--allowed-hosts` no longer claims that a client needs the server's own LAN
+  address in the list, which is always accepted outside a container
+
 ## [0.9.1] - 2026-12-28
 
 ### Added

@@ -38,7 +38,7 @@ api_key = "grocy-api-key-here"
 | --- | --- |
 | Linux | `~/.config/grocy-mcp/config.toml` |
 | macOS | `~/Library/Application Support/grocy-mcp/config.toml` |
-| Windows | `grocy-mcp\config.toml` in the user's config directory, as `platformdirs` gives it |
+| Windows | `%LOCALAPPDATA%\grocy-mcp\grocy-mcp\config.toml` |
 
 ## Local server over stdio
 
@@ -72,7 +72,8 @@ The server checks the `Host` header of a request as a guard against DNS rebindin
   address. At any other `--host` there is no check.
 - **`--allowed-hosts`**, or `GROCY_MCP_ALLOWED_HOSTS`, adds further names, separated by commas, such
   as the public name that a reverse proxy passes on: `--allowed-hosts grocy.example.com`. The check
-  then applies at any `--host`, so the list needs every other name the clients use.
+  then applies at any `--host`, so the list needs every other name the clients use. The address
+  at which a direct connection arrives is always accepted.
 - **`*` and `?` are wildcards**, as in `*.example.com`. `*` alone accepts any name, and the `Origin`
   that a browser sends is still checked.
 - **A name with a port, a scheme or a path** stops the server at start.
