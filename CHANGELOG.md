@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The README is about half as long. Its details on the settings, the HTTP server, the toolsets and
   the approval of tools are in the new page `docs/configuration.md`
+- `CONTRIBUTING.md` has rules for wording, titles and files, and the gate refuses a commit message
+  with a link to a session or the footer of a tool
 
 ### Fixed
 
