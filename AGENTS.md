@@ -38,8 +38,8 @@ Read the tree itself for what exists; this is only where things go.
 - `src/grocy_mcp/cli/app.py`: the Typer CLI with its command groups
 - `tests/`: `test_<module>.py` per module, shared fixtures in `conftest.py`
 - `testbed/`: end-to-end workflow validation against a disposable Grocy (see `testbed/README.md`)
-- `docs/`: user documentation the README links to (usage, workflows and their JSON contracts,
-  container image, troubleshooting)
+- `docs/`: user documentation the README links to (configuration, usage, workflows and their JSON
+  contracts, container image, troubleshooting)
 
 ## Common Commands
 

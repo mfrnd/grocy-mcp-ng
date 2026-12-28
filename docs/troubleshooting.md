@@ -10,8 +10,9 @@ The URL has no `http://` or `https://` before it, no host, a port that is not a 
 in its host. The message does not repeat it, since a URL can hold a password.
 
 **"The config file ... is not valid TOML", "... cannot be read" or "... grocy must be a table"**
-The message names the file and, where it can, the line. The [README](../README.md#configure)
-shows what the file holds.
+The message names the file and, where it can, the line.
+[Configuration](./configuration.md#config-file)
+shows its content.
 
 **"Grocy refused the API key (401)"**
 The API key is invalid or expired. Generate a new one in Grocy under

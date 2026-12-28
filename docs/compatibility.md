@@ -34,4 +34,4 @@ raises the minor version (`0.3.0` to `0.4.0`); everything else raises the patch 
 
 The gate runs the end-to-end testbed on both ends of the Grocy range: the newest release, which
 Dependabot moves, and `v4.4.1`, pinned in `gate.yml`. Raising the minimum changes this list, the
-README's requirements and that pin together, and is a breaking change.
+README's install section and that pin together, and is a breaking change.
