@@ -23,7 +23,7 @@ def test_config_missing_url_raises():
             assert False, "Should have raised"
         except ValueError as e:
             assert "GROCY_URL" in str(e)
-            assert "--url" not in str(e)
+            assert "--url" in str(e) and "--grocy-url" in str(e)
 
 
 def test_config_missing_api_key_raises():

@@ -537,7 +537,9 @@ async def test_a_redirect_is_an_error_not_a_success(client, mock_api, status):
             status, headers={"Location": "https://grocy.test/login"}, text="<html>go</html>"
         )
     )
-    with pytest.raises(GrocyServerError, match=r"redirect to https://grocy.test/login.*GROCY_URL"):
+    with pytest.raises(
+        GrocyServerError, match=r"redirect to https://grocy.test/login.*the Grocy URL"
+    ):
         await client.add_stock(1, 2.0)
     assert sent.call_count == 1  # and nothing is retried or followed
 

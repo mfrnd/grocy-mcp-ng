@@ -15,6 +15,7 @@ import httpx2
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp.server.auth import AccessToken
 
 from grocy_mcp import client as client_module
 from grocy_mcp.config import _load_toml as load_toml
@@ -32,6 +33,7 @@ def start(monkeypatch, mock_api):
     for name, value in (("handlers", []), ("disabled", False), ("propagate", True)):
         monkeypatch.setattr(server_module._log, name, value)
     monkeypatch.setattr(server_module._log, "level", logging.NOTSET)
+    monkeypatch.setattr(server_module, "_url_option", None)
     server_module._log.manager._clear_cache()
     monkeypatch.setattr(client_module, "_known_versions", {})
     monkeypatch.setattr(client_module, "_RETRY_BACKOFF", 0)
@@ -149,6 +151,31 @@ def test_passthrough_starts_with_only_the_url(start, mock_api, monkeypatch, caps
     mcp.create.assert_called_once_with(passthrough_url="http://grocy.test", toolsets=None)
     assert not mock_api.calls
     assert "Pass-through to Grocy at http://grocy.test" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("auth", ["shared", "passthrough"])
+def test_the_grocy_url_option_wins_at_start_and_in_every_call(start, mock_api, monkeypatch, auth):
+    mock_api.get("/user").respond(200, json=[{"id": 3, "username": "agent"}])
+    argv = ["grocy-mcp", "--transport", "streamable-http", "--auth", auth]
+    monkeypatch.setattr("sys.argv", [*argv, "--grocy-url", "http://grocy.test/"])
+    monkeypatch.setenv("GROCY_URL", "http://other.test")
+    monkeypatch.setenv("GROCY_API_KEY", KEY)
+    token = None
+    if auth == "shared":
+        _grocy(mock_api)
+        start(GROCY_URL="http://other.test", GROCY_API_KEY=KEY)
+    else:
+        mcp = start(GROCY_URL="http://other.test")
+        assert mcp.create.call_args.kwargs["passthrough_url"] == "http://grocy.test"
+        token = AccessToken(token=KEY, client_id="grocy-user-3", scopes=[])
+    monkeypatch.setattr(server_module, "get_access_token", lambda: token)
+
+    async def call() -> None:
+        async with server_module._get_client() as client:
+            await client.get_current_user()
+
+    asyncio.run(call())
+    assert {call.request.url.host for call in mock_api.calls} == {"grocy.test"}
 
 
 @pytest.mark.parametrize("status", [401, 500])
