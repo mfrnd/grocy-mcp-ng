@@ -11,7 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The check `code scanning passed` covers the whole code of a pull request, as documented. CodeQL's
   action left out most data-flow findings that neither start nor end on a changed line, so a pull
-  request that only took away a check could pass, and the finding show after the merge
+  request that only took away a check could pass, and the finding show after the merge. With
+  `suppression-review` 0.2.0 the check fails on such partial results
+- A reason that is reworded in a comment that suppresses a CodeQL finding reaches its alert in the
+  Security tab, which kept the old one
 
 ## [0.9.0] - 2026-12-27
 
