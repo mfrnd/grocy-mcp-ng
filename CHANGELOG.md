@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `%LOCALAPPDATA%\grocy-mcp\grocy-mcp\config.toml`. A file at the path given before was ignored
 - The documentation of `--allowed-hosts` no longer claims that a client needs the server's own LAN
   address in the list, which is always accepted outside a container
+- An edit of the title or text of a merged pull request no longer has the check `suppressions
+  reviewed` open threads or write a comment there
 
 ## [0.9.1] - 2026-12-28
 

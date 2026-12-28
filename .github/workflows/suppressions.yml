@@ -14,8 +14,8 @@
 # **`edited`** is for a pull request that is pointed at another branch, which changes what it adds.
 #
 # **The job has no `if:`**: GitHub counts a skipped check as passed, and a check belongs to the
-# commit. With a closed pull request skipped, an edit of it would pass an open one with the same
-# head commit unreviewed. So a new title or text of a closed pull request runs the review again.
+# commit. With a merged pull request skipped, an edit of it would pass an open one with the same
+# head commit unreviewed. The action itself writes nothing to a merged pull request.
 
 name: suppressions
 
@@ -41,6 +41,6 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: mfrnd/suppression-review/review@e5de0c9025a3e4b8c1b5aba5992d0eaff0cc7218 # v0.2.0
+      - uses: mfrnd/suppression-review/review@1791ab5e6a28e7028a427c94f2fbf76139e615f1 # v0.2.1
         with:
           threads-for-removed: "true"
