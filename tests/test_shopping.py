@@ -234,7 +234,7 @@ async def test_shopping_list_view_marks_what_is_ticked_off(mock_client):
     ]
 
 
-async def test_shopping_list_add_skip_if_present_says_when_the_item_is_ticked_off(mock_client):
+async def test_shopping_list_add_skip_if_present_reports_when_the_item_is_ticked_off(mock_client):
     mock_client.get_shopping_list.return_value = [
         {"id": 8, "product_id": None, "amount": 1, "note": "Stamps", "done": 1}
     ]

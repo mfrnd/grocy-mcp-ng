@@ -48,7 +48,7 @@ def mock_client():
     return client
 
 
-async def test_chore_lists_say_whose_turn_it_is(mock_client):
+async def test_chore_lists_show_whose_turn_it_is(mock_client):
     alex = {"next_execution_assigned_user": {"id": 1, "display_name": "Alex"}}
     mock_client.get_chores.return_value = [mock_client.get_chores.return_value[0] | alex]
     due = "2026-01-01 10:00:00, assigned to: Alex"
@@ -86,7 +86,7 @@ async def test_chore_overdue_goes_by_grocys_local_time(mock_client):
             "next_estimated_execution_time": "2026-12-19 19:00:00",
         },
     ]
-    # 18:30 where Grocy runs, whatever this machine's clock or time zone says
+    # 18:30 where Grocy runs, whatever this machine's clock or time zone is
     mock_client.get_local_time.return_value = datetime(2026, 12, 19, 18, 30)
     result = await chore_overdue(mock_client)
     assert result.splitlines() == ["Overdue chores:", "  [1] Bins, was due: 2026-12-19 18:00:00"]
@@ -118,7 +118,7 @@ async def test_chore_execute_refuses_a_time_grocy_would_replace_with_now(mock_cl
 
 
 @pytest.mark.parametrize(
-    ("after", "said"),
+    ("after", "reported"),
     [
         ([{"id": 8}], "was recorded as done, but Grocy then failed"),
         ([{"id": 7}], "^User does not exist$"),
@@ -127,12 +127,14 @@ async def test_chore_execute_refuses_a_time_grocy_would_replace_with_now(mock_cl
     ids=["recorded", "not recorded", "unknown"],
 )
 @pytest.mark.parametrize("error", [GrocyValidationError, GrocyServerError])
-async def test_a_failed_chore_says_whether_grocy_recorded_it(mock_client, after, said, error):
+async def test_a_failed_chore_reports_whether_grocy_recorded_it(
+    mock_client, after, reported, error
+):
     mock_client.get_objects.side_effect = [[{"id": 7}], after]
     mock_client.execute_chore.side_effect = error("User does not exist")
     with (
         patch("grocy_mcp.core.chores.resolve_chore", return_value=1),
-        pytest.raises(error, match=said),
+        pytest.raises(error, match=reported),
     ):
         await chore_execute(mock_client, "Vacuum")
 
@@ -182,15 +184,16 @@ async def test_chore_undo_skips_executions_already_undone(mock_client):
 
 
 @pytest.mark.parametrize(
-    ("undone", "said"), [(1, "101 of chore 'Vacuum' was undone, but Grocy"), (0, "^no next user$")]
+    ("undone", "reported"),
+    [(1, "101 of chore 'Vacuum' was undone, but Grocy"), (0, "^no next user$")],
 )
-async def test_a_failed_chore_undo_says_whether_grocy_saved_it(mock_client, undone, said):
+async def test_a_failed_chore_undo_reports_whether_grocy_saved_it(mock_client, undone, reported):
     rows = [{"id": 100, "undone": 0}, {"id": 101, "undone": 0}]
     mock_client.get_chore_executions.side_effect = [rows, [rows[0], {"id": 101, "undone": undone}]]
     mock_client.undo_chore_execution.side_effect = GrocyServerError("no next user")
     with (
         patch("grocy_mcp.core.chores.resolve_chore", return_value=1),
-        pytest.raises(GrocyServerError, match=said),
+        pytest.raises(GrocyServerError, match=reported),
     ):
         await chore_undo(mock_client, "Vacuum")
 
@@ -264,7 +267,7 @@ async def test_chore_create_lets_grocy_choose_who_starts(mock_client):
     mock_client.assign_next_chore_execution.assert_awaited_once_with(5)
 
 
-async def test_chore_create_says_that_it_created_when_grocy_then_fails(mock_client):
+async def test_chore_create_reports_that_it_created_when_grocy_then_fails(mock_client):
     mock_client.get_users.return_value = [{"id": 1}]
     mock_client.assign_next_chore_execution.side_effect = GrocyValidationError("broken")
     with pytest.raises(GrocyServerError, match=r"'Bins' created \(ID 5\), but .* broken"):
@@ -414,7 +417,7 @@ async def test_chore_update_refuses_a_user_that_does_not_exist(mock_client, kwar
     mock_client.update_object.assert_not_called()
 
 
-async def test_chore_update_says_what_is_saved_when_grocy_finds_nobody(mock_client):
+async def test_chore_update_reports_what_is_saved_when_grocy_finds_nobody(mock_client):
     mock_client.get_object.return_value = WEEKLY
     mock_client.get_users.return_value = [{"id": 1}]
     mock_client.assign_next_chore_execution.side_effect = GrocyServerError("boom")

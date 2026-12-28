@@ -6,11 +6,11 @@ Once the testbed has started it:
     uv run --locked python -m testbed.seed.reset_demo_env
     uv run --locked pytest tests/test_integration.py -m live -v
 
-They hold what a mock cannot tell: what Grocy itself makes of a request, also where that is wrong
-and a tool relies on knowing it. So they check the state Grocy is in afterwards, and hardly ever
-what a tool says. Each starts from the household of `testbed/seed/demo_profile.json`. A test that
-fails after an update of Grocy may show that Grocy changed or fixed something: then the tool, what
-it says about it and the test change together.
+They hold facts that no mock shows: the effect Grocy itself gives a request, also where that is
+wrong and a tool relies on knowing it. So they check the state Grocy is in afterwards, and hardly
+ever the text of a tool. Each starts from the household of `testbed/seed/demo_profile.json`. A test
+that fails after an update of Grocy may show that Grocy changed or fixed something: then the tool,
+its description and the test change together.
 
 They write, so they must never reach a household that somebody uses. Each one therefore puts a
 random API key into the database file of the testbed's Grocy and works with that key, which any
@@ -71,12 +71,12 @@ async def _by_name(grocy: GrocyClient, entity: str) -> dict[str, dict]:
 
 
 async def _chore(grocy: GrocyClient, chore_id: int) -> dict:
-    """What Grocy says of when a chore was done and is due."""
+    """Grocy's record of when a chore was done and is due."""
     return next(row for row in await grocy.get_chores() if row["chore_id"] == chore_id)
 
 
 async def _needs(grocy: GrocyClient, recipe: str) -> dict[str, float]:
-    """How much of each product a recipe needs, as Grocy works it out."""
+    """The amount of each product that a recipe needs, as Grocy calculates it."""
     recipe_id = (await _by_name(grocy, "recipes"))[recipe]["id"]
     rows = await grocy.get_objects("recipes_pos_resolved", f"recipe_id={recipe_id}")
     return {row["product_name"]: row["recipe_amount"] for row in rows}
@@ -90,7 +90,7 @@ async def _entries(grocy: GrocyClient, product: str) -> list[dict]:
 
 
 async def _held(grocy: GrocyClient, product: str) -> dict[tuple[str, str], float]:
-    """How much of a product there is, by location and opened state."""
+    """The amounts of a product, by location and opened state."""
     names = {row["id"]: name for name, row in (await _by_name(grocy, "locations")).items()}
     held: defaultdict[tuple[str, str], float] = defaultdict(float)
     for entry in await _entries(grocy, product):
@@ -113,7 +113,7 @@ async def _last_booking(grocy: GrocyClient) -> int:
 
 
 def _warned(reply: str) -> bool:
-    """Whether `stock_undo` says that Grocy left the stock wrong, and names the tool to fix it."""
+    """True if `stock_undo` reports that Grocy left the stock wrong, with the tool to fix it."""
     return "stock_edit_entry" in reply
 
 
@@ -169,7 +169,7 @@ async def test_transfer_keeps_the_stock_of_a_product_without_stock_of_its_own(gr
     await stock.stock_transfer(grocy, "Eggs", 6, "Pantry")
     assert await _held(grocy, "Eggs") == {("Pantry", "unopened"): 6}
 
-    # Why a part is refused: Grocy fails after it has taken the part out
+    # A part is refused because Grocy fails after it has taken the part out
     with pytest.raises(GrocyValidationError):
         await grocy.transfer_stock(eggs["id"], 2, fridge, pantry)
     assert await _held(grocy, "Eggs") == {("Pantry", "unopened"): 4}
@@ -263,13 +263,13 @@ async def test_undo_of_an_add_removes_the_whole_entry_it_was_merged_into(grocy):
 async def test_inventory_gives_price_and_note_to_the_added_stock_only(grocy):
     """A price of 0 is sent as well: without one, Grocy takes the last price of the product."""
     await stock.stock_add(grocy, "Eggs", 1, price=0.5)
-    await stock.stock_inventory(grocy, "Eggs", 10, price=0, note="from the neighbours")
+    await stock.stock_inventory(grocy, "Eggs", 10, price=0, note="from the neighbors")
 
     entries = await _entries(grocy, "Eggs")
     assert [(entry["amount"], entry["price"], entry["note"]) for entry in entries] == [
         (6, None, None),
         (1, 0.5, None),
-        (3, 0, "from the neighbours"),
+        (3, 0, "from the neighbors"),
     ]
 
 
@@ -495,7 +495,7 @@ async def test_chore_undo_takes_back_the_execution_but_not_the_product_consumed(
 
 
 async def test_chore_skip_passes_over_one_date_and_still_consumes(grocy):
-    """Grocy takes the product for a skipped date as well, as chore_execute says."""
+    """Grocy takes the product for a skipped date as well, as chore_execute documents."""
     now = await grocy.get_local_time()
     first = (now + timedelta(days=3)).date()
     await chores.chore_create(
@@ -522,7 +522,7 @@ async def test_chore_skip_passes_over_one_date_and_still_consumes(grocy):
     assert "a product that no longer exists" in await chores.chore_details(grocy, "Feed the fish")
 
 
-async def test_chore_undo_says_that_grocy_keeps_the_date_of_a_weekly_chore(grocy):
+async def test_chore_undo_reports_that_grocy_keeps_the_date_of_a_weekly_chore(grocy):
     """If this fails, Grocy has fixed it: take it out of the description of chore_undo."""
     today = (await grocy.get_local_time()).date()
     last = today - timedelta(days=today.weekday())
@@ -575,7 +575,7 @@ async def test_chore_update_moves_the_next_time_only_and_changes_who_does_it(gro
     assert (await state())[0] == f"{now.date()} 05:00:00"  # a day's chore was done at 00:00
 
 
-async def test_what_is_retired_leaves_the_lists_but_not_grocy(grocy):
+async def test_retired_records_leave_the_lists_but_not_grocy(grocy):
     chore, battery = "Take out recycling", "Kitchen Scale Battery"
 
     async def listed() -> tuple[bool, bool, bool]:

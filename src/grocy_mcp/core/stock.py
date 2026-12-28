@@ -72,12 +72,12 @@ async def stock_overview(client: GrocyClient) -> str:
 async def stock_expiring(client: GrocyClient, days: int | None = None) -> str:
     """Return products that are due soon, overdue, expired or below their minimum stock.
 
-    Grocy tells two kinds of past dates apart: "overdue" is a best-before date that has passed
+    Grocy distinguishes two kinds of past dates: "overdue" is a best-before date that has passed
     (usually still fine to eat), "expired" is a use-by date that has passed.
 
     Args:
         client: Grocy client.
-        days: How many days ahead count as due soon (Grocy's default is 5).
+        days: The number of days ahead that count as due soon (Grocy's default is 5).
     """
     if days is not None and days < 1:
         raise GrocyValidationError("days must be at least 1.")
@@ -121,7 +121,7 @@ async def stock_expiring(client: GrocyClient, days: int | None = None) -> str:
 
 @dataclass(frozen=True)
 class StockOutcome:
-    """What a stock action did: ``ok`` is False when the request was not (fully) carried out.
+    """The result of a stock action: ``ok`` is False when the request was not (fully) carried out.
 
     ``partial`` means something was still changed (e.g. the stock total was adjusted but the
     requested opened amount could not be reached), so the message is worth reading.
@@ -267,7 +267,7 @@ async def stock_info(client: GrocyClient, product: str) -> str:
     return "\n".join(lines)
 
 
-# How the reply names an inventory's booking details that it did not use
+# The names in the reply of an inventory's booking details that it did not use
 _DETAIL_NAMES = {
     "price": "price",
     "best_before_date": "best-before date",
@@ -434,8 +434,8 @@ async def stock_consume(
     the child products but takes none of theirs, so a request for more than the parent's own
     stock would be cut short without an error. It is refused before anything is consumed.
 
-    The amount is net, also for a product with tare weight handling: ``exact_amount`` tells
-    Grocy so, and it changes nothing for other products.
+    The amount is net, also for a product with tare weight handling: ``exact_amount`` marks
+    it as such, and changes nothing for other products.
     """
     product_id = await resolve_product(client, product)
     async with product_lock(product_id):
@@ -609,7 +609,7 @@ async def stock_transfer(
 async def _stock_by_location_id(
     client: GrocyClient, product_id: int
 ) -> dict[object, tuple[str, float]]:
-    """Where a product's stock sits now: location id -> (name, amount), noise rows left out.
+    """The current places of a product's stock: location id -> (name, amount), noise rows left out.
 
     Keyed by id, not name: the name is only for display, and a location renamed between two
     snapshots must not look like one location emptied and another filled.
@@ -669,7 +669,7 @@ async def stock_inventory_outcome(
     the total was still adjusted) when the requested ``opened_amount`` could not be reached.
 
     The booking details apply only to the stock Grocy adds when the amount goes up; when it
-    goes down or stays the same they are not used, and the result says so.
+    goes down or stays the same they are not used, and the result reports it.
 
     The amounts are net, also for a product with tare weight handling: Grocy is sent
     ``new_amount`` plus the tare weight, which it reads as gross. Grocy cannot open such a
@@ -722,10 +722,10 @@ async def stock_inventory_outcome(
         )
         if v is not None
     }
-    # Serialise the read/adjust/open sequence per product, so overlapping calls in this server
+    # Serialize the read/adjust/open sequence per product, so overlapping calls in this server
     # cannot both read the same opened count and each open the missing units.
     async with product_lock(product_id):
-        done: list[str] = []  # writes that really happened, so a later failure can say so
+        done: list[str] = []  # writes that really happened, for the report of a later failure
         try:
             info = await client.get_stock_product(product_id)
             tare = tare_weight(info)
@@ -751,7 +751,7 @@ async def stock_inventory_outcome(
                     "inventory adds."
                 )
             if abs(total - new_amount) > _AMOUNT_EPSILON:
-                # Where the stock sits before a decrease, to report afterwards what was taken
+                # The places of the stock before a decrease, to report afterwards what was taken
                 before = (
                     await _stock_by_location_id(client, product_id) if new_amount < total else {}
                 )
@@ -814,7 +814,7 @@ async def stock_inventory_outcome(
                 )
         except GrocyError as error:
             if not done:
-                raise  # nothing was written, or the error itself says that it may have been
+                raise  # nothing was written, or the error itself reports that it may have been
             return StockOutcome(
                 ok=False,
                 message=(
@@ -860,7 +860,7 @@ async def stock_inventory(
     Raises:
         GrocyValidationError: The inventory was refused, or only partly carried out: the
             requested ``opened_amount`` was not reached or a step after the first write failed.
-            The message then says what was written.
+            The message then lists what was written.
     """
     outcome = await stock_inventory_outcome(
         client,
@@ -946,8 +946,8 @@ async def stock_open(client: GrocyClient, product: str, amount: float = 1.0) -> 
 
     Raises:
         GrocyValidationError: There is not enough unopened stock, the product has tare weight
-            handling (Grocy is not asked then), or Grocy failed; the message then says what was
-            opened all the same.
+            handling (Grocy is not asked then), or Grocy failed; the message then reports what
+            was opened all the same.
     """
     outcome = await stock_open_outcome(client, product, amount)
     if not outcome.ok:
@@ -1257,7 +1257,7 @@ async def stock_edit_entry(
     return f"Updated stock entry {entry_id}: {detail}."
 
 
-# Why the undo of an add can remove another amount than was booked, and what to do about it
+# The reason the undo of an add can remove another amount than was booked, and the remedy
 _WHOLE_ENTRY_UNDONE = (
     "it keeps stock added with the same details as one entry, and the undo removes what is left "
     "of that entry (opening a part makes the rest an entry of its own). Compare stock_info with "
@@ -1289,7 +1289,7 @@ def _by_place(entries: list[dict]) -> defaultdict[tuple[int, bool], float]:
 
 
 def _should_be(before: list[dict], undone: list[dict]) -> defaultdict[tuple[int, bool], float]:
-    """What the stock rows `before` hold, by place, once these bookings of theirs are undone."""
+    """The amounts of the stock rows `before`, by place, once these bookings are undone."""
     amounts = _by_place(before)
     taken: dict[bool, float] = {}  # by the undo of the last row, by opened state
     for row in sorted(undone, key=lambda row: row["id"], reverse=True):
@@ -1312,7 +1312,7 @@ def _should_be(before: list[dict], undone: list[dict]) -> defaultdict[tuple[int,
 
 
 async def _after_undo(client: GrocyClient, undone: list[dict], before: list[dict]) -> list[str]:
-    """What the undo of these `stock_log` rows did not bring back as it was.
+    """The stock that the undo of these `stock_log` rows did not bring back as it was.
 
     Grocy undoes the transfer of a whole stock entry by making a new one, without the location,
     which its database then puts at the product's default location, and without the opened state.
@@ -1341,9 +1341,9 @@ async def _after_undo(client: GrocyClient, undone: list[dict], before: list[dict
     except GrocyError as error:
         return [
             (
-                f"Where the stock is now could not be checked ({error}). Grocy can bring it back "
-                "at another location or leave it opened: compare stock_entries with the location "
-                "of the booking in stock_journal."
+                f"The current place of the stock could not be checked ({error}). Grocy can bring it "
+                "back at another location or leave it opened: compare stock_entries with the "
+                "location of the booking in stock_journal."
             )
         ]
 
@@ -1395,7 +1395,7 @@ async def _undo_transaction(client: GrocyClient, booking: dict) -> str:
     """Undo every booking of the transaction that `booking`, a `stock_log` row, belongs to.
 
     Grocy undoes them newest first and one by one, and stops at the first it cannot undo, so after
-    an error the bookings are read again to say which were undone. A transaction can hold several
+    an error the bookings are read again to report which were undone. A transaction can hold several
     products; their locks are taken in the order of the IDs, so that two calls cannot each wait
     for the other.
     """
@@ -1509,9 +1509,9 @@ async def stock_undo(client: GrocyClient, booking_id: int, whole_transaction: bo
     consume, transfer, inventory, opening and entry edits; otherwise it could race with them.
 
     Grocy adds stock alike in every detail to the entry it has, under one `stock_id`, and the undo
-    of either booking deletes that whole entry, or what is left of it. The answer says so when
-    that is another amount than the booking's, and also when Grocy did not bring a transferred or
-    opened entry back as it was.
+    of either booking deletes that whole entry, or what is left of it. The answer reports it
+    when that is another amount than the booking's, and also when Grocy did not bring a transferred
+    or opened entry back as it was.
 
     With `whole_transaction`, every booking that Grocy made in the same transaction is undone.
     """

@@ -6,7 +6,7 @@ class GrocyError(Exception):
 
 
 class GrocyAuthError(GrocyError):
-    """Raised on 401/403 -- bad or missing API key."""
+    """Raised on 401/403: bad or missing API key."""
 
     def __init__(self, message: str, status_code: int | None = None) -> None:
         super().__init__(message)
@@ -14,15 +14,15 @@ class GrocyAuthError(GrocyError):
 
 
 class GrocyValidationError(GrocyError):
-    """Raised on 400 -- invalid request data."""
+    """Raised on 400: invalid request data."""
 
 
 class GrocyNotFoundError(GrocyError):
-    """Raised on 404 -- entity not found."""
+    """Raised on 404: entity not found."""
 
 
 class GrocyServerError(GrocyError):
-    """Raised on 500 -- Grocy server error."""
+    """Raised on 500: Grocy server error."""
 
 
 class GrocyResolveError(GrocyError):

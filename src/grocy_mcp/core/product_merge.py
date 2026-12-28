@@ -1,8 +1,9 @@
 """Merging a duplicate product into another, which nothing can undo.
 
 Grocy moves the records of the product to remove to the product to keep, just as they are, and
-deletes the product. What that breaks it mostly does not check, so `_checked_records` does. The
-preview and the merge both go through it: a merge without a preview is refused in the same cases.
+deletes the product. It checks for hardly any of the damage this can do, so
+`_checked_records` does. The preview and the merge both go through it: a merge without a preview is
+refused in the same cases.
 """
 
 from __future__ import annotations
@@ -162,7 +163,7 @@ async def _records(client: GrocyClient, keep_id: int, remove_id: int) -> _Record
 
 
 def _product_problems(r: _Records) -> list[str]:
-    """What the state and the relations of the two products do not allow."""
+    """The conflicts in the state and the relations of the two products."""
     kept, removed, keep_id = _ref(r.kept), _ref(r.removed), r.kept["id"]
     problems = [
         f"{_ref(product)} is inactive, and Grocy merges only active products. Set its active to "
@@ -202,7 +203,7 @@ def _product_problems(r: _Records) -> list[str]:
 
 
 def _stock_unit_problem(r: _Records) -> str:
-    """Why products with different stock units are not merged.
+    """The reason not to merge products with different stock units.
 
     With a unit conversion of the product to remove Grocy converts the amounts but no price, and
     without one, also when only the product to keep has it, it takes 500 grams for 500 packs. A
@@ -251,12 +252,12 @@ def _meal_plan_units(r: _Records) -> str:
 
 
 async def _unit_problems(client: GrocyClient, r: _Records) -> list[str]:
-    """What a merge would change in the units and barcodes of two products with one stock unit.
+    """The changes a merge would make to the units and barcodes of two products with one stock unit.
 
     Of a product, Grocy derives its units from the stock unit and its own conversions alone, next
     to the general ones. The merged product thus has the units of the one to keep if the other has
     no conversions, and those of the one to remove if only that one has some. So it is enough to
-    compare what Grocy says of the two now. Where both have some, only a calculation could tell.
+    compare Grocy's answers for the two now. If both have some, only a calculation could decide.
 
     Barcodes come first and alone: what they stand for is unknown once a conversion is deleted.
     """
@@ -294,7 +295,7 @@ async def _unit_problems(client: GrocyClient, r: _Records) -> list[str]:
 
 
 def _conversion_problem(r: _Records, clash: list[dict], missing: list[dict]) -> str:
-    """Why the unit conversions of the product to remove cannot move, and what to do instead.
+    """The reason the unit conversions of the product to remove cannot move, with the way out.
 
     The meal plan comes before the deletion: Grocy writes a whole week again for each entry, and
     refuses to change or delete any of a week with two in a unit that has no conversion any more.
@@ -360,7 +361,7 @@ def _moved(r: _Records) -> list[str]:
 
 
 async def _checked_records(client: GrocyClient, keep_id: int, remove_id: int) -> _Records:
-    """The records of a merge that is safe to do, or a refusal that says what to change first.
+    """The records of a merge that is safe to do, or a refusal that names the change to make first.
 
     Raises:
         GrocyNotFoundError: One of the products does not exist.
@@ -417,7 +418,7 @@ async def _lost_settings(client: GrocyClient, r: _Records) -> list[str]:
 async def product_merge_preview(
     client: GrocyClient, product_to_keep: str, product_to_remove: str
 ) -> str:
-    """Say what a merge of two products would move and what it would delete; changes nothing.
+    """List the records a merge of two products would move and delete; changes nothing.
 
     Args:
         client: Grocy client.
@@ -425,7 +426,7 @@ async def product_merge_preview(
         product_to_remove: Name or ID of the duplicate, which the merge deletes.
 
     Raises:
-        GrocyValidationError: `product_merge` would refuse the merge; the message says why.
+        GrocyValidationError: `product_merge` would refuse the merge; the message gives the reason.
     """
     keep_id, remove_id = await _merge_ids(client, product_to_keep, product_to_remove)
     records = await _checked_records(client, keep_id, remove_id)
@@ -444,8 +445,8 @@ async def product_merge_preview(
 async def product_merge(client: GrocyClient, product_to_keep: str, product_to_remove: str) -> str:
     """Merge a duplicate product into another and delete it. This cannot be undone.
 
-    What is checked is read under the locks of both products, which are taken in the order of the
-    IDs, so that two merges cannot wait for each other.
+    The checked records are read under the locks of both products, which are taken in the order of
+    the IDs, so that two merges cannot wait for each other.
 
     Args:
         client: Grocy client.
@@ -454,7 +455,7 @@ async def product_merge(client: GrocyClient, product_to_keep: str, product_to_re
 
     Raises:
         GrocyValidationError: The merge was refused, here or by Grocy, and nothing was changed.
-        GrocyServerError: Grocy gave no answer; the message says whether the product to remove
+        GrocyServerError: Grocy gave no answer; the message reports whether the product to remove
             still exists.
     """
     keep_id, remove_id = await _merge_ids(client, product_to_keep, product_to_remove)

@@ -560,7 +560,7 @@ async def test_the_one_step_tool_writes_what_the_preview_shows():
     client.add_shopping_list_item.assert_awaited_once_with(EGGS, 2.0, 1, qu_id=PACK)
 
 
-async def test_a_one_step_write_that_stops_says_what_it_added_and_to_run_it_again():
+async def test_a_one_step_write_that_stops_reports_what_it_added_and_to_run_it_again():
     rows = [recipe_row(7, EGGS, 2), recipe_row(7, MILK, 1)]
     lines: list[dict] = []
     client = fake_grocy([planned_meal(1, "2026-12-22")], rows, shopping=lines)

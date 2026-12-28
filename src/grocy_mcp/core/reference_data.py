@@ -351,7 +351,7 @@ async def discover_candidates_data(
     """Candidates for `query`, ranked by name the way names are resolved, then the items that
     hold it in another field.
 
-    Each candidate says how it matched: `exact`, `prefix`, `word`, `substring`, `spelling` or
+    Each candidate has the kind of its match: `exact`, `prefix`, `word`, `substring`, `spelling` or
     `other field`.
     """
     spec = _require_entity(entity)

@@ -187,8 +187,8 @@ async def chore_execute(
     as `grocy_time_input` takes it. A chore that Grocy tracks by date only keeps the day.
 
     Grocy records the execution before it consumes the product a chore may have and assigns the
-    next one, and keeps the record when one of these fails. The error then says that the chore was
-    recorded, so that nobody executes it a second time. The lock keeps an overlapping execution
+    next one, and keeps the record when one of these fails. The error then reports that the chore
+    was recorded, so that nobody executes it a second time. The lock keeps an overlapping execution
     from being taken for this one; it covers this server process only.
 
     A skipped date is recorded too, at the time the chore was due, as Grocy's web interface does:
@@ -247,10 +247,10 @@ async def chore_execute(
 async def chore_undo(client: GrocyClient, chore: str) -> str:
     """Undo the most recent execution of a chore.
 
-    Grocy saves the undo before it assigns the next execution. When that fails, the error says
-    that the undo was saved, as trying again would undo the execution before it as well.
+    Grocy saves the undo before it assigns the next execution. When that fails, the error
+    reports that the undo was saved, as trying again would undo the execution before it as well.
 
-    The reply says when the chore is due then: Grocy counts undone executions of a weekly chore as
+    The reply gives the next due date: Grocy counts undone executions of a weekly chore as
     long as there is another one, so that the date does not come back.
     """
     chore_id = await resolve_chore(client, chore)
@@ -316,14 +316,14 @@ def _schedule_fields(
 async def _assignment_fields(
     client: GrocyClient, assignment_type: str, assigned_to: list[int]
 ) -> dict[str, object]:
-    """The fields that say who does a chore. Grocy fails to pick one out of nobody."""
+    """The fields that decide who does a chore. Grocy fails to pick one out of nobody."""
     if assignment_type not in CHORE_ASSIGNMENT_TYPES:
         raise GrocyValidationError(
             f"assignment_type must be one of: {', '.join(CHORE_ASSIGNMENT_TYPES)}."
         )
     if assignment_type == NO_ASSIGNMENT and assigned_to:
         raise GrocyValidationError(
-            "assigned_to needs an assignment_type that says how to choose among the users, "
+            "assigned_to needs an assignment_type that chooses among the users, "
             f"which {NO_ASSIGNMENT} does not; for one person each does."
         )
     if assignment_type != NO_ASSIGNMENT and not assigned_to:
@@ -355,7 +355,7 @@ def _product_amount(amount: float) -> float:
 
 
 async def _assign_next(client: GrocyClient, chore_id: int, saved: str) -> None:
-    """Have Grocy work out whose turn it is; `saved` says in an error what was done before."""
+    """Assign the next execution in Grocy; an error names the change already `saved`."""
     try:
         await client.assign_next_chore_execution(chore_id)
     except GrocyError as error:
@@ -394,7 +394,7 @@ async def chore_create(
         assignment_type: One of `CHORE_ASSIGNMENT_TYPES`: how Grocy picks who is next.
         assigned_to: IDs of the users it picks from.
         product: Name or ID of a product that each execution takes from stock.
-        product_amount: How much of it, in the product's stock unit.
+        product_amount: The amount of it, in the product's stock unit.
     """
     name = require_name(name)
     require_dates(start_date=start_date)
@@ -419,7 +419,7 @@ async def chore_create(
     return f"{created}."
 
 
-# What `chore_update` can empty, with the fields of Grocy's that this changes
+# The fields `chore_update` can empty, with the Grocy fields that this changes
 _CLEARABLE: dict[str, dict[str, object]] = {
     "description": {"description": None},
     "rescheduled_date": {"rescheduled_date": None},
@@ -449,7 +449,7 @@ async def chore_update(
 ) -> str:
     """Change the fields given of a chore, and empty those named in `clear`.
 
-    What belongs together is checked together with what the chore has already: a weekly chore
+    Fields that belong together are checked with the values the chore has already: a weekly chore
     can get other weekdays without its `period_type`. `rescheduled_date` and `reassigned_to` move
     the next execution only; Grocy forgets both when the chore is done.
     """

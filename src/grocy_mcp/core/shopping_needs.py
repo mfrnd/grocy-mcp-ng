@@ -1,4 +1,4 @@
-"""What planned meals and recipes need beyond stock and the shopping lists, and putting it there."""
+"""The needs of planned meals and recipes beyond stock and shopping lists, and adding them."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def amount_unknown(row: dict) -> bool:
 
 @dataclass
 class Need:
-    """What meals or a recipe need of one product, in its stock unit."""
+    """The need of meals or a recipe for one product, in its stock unit."""
 
     name: str
     amount: float = 0.0
@@ -48,7 +48,7 @@ class Need:
 
 
 class Household:
-    """What Grocy holds that the needs are worked out from, each read once."""
+    """The records in Grocy from which the needs are calculated, each read once."""
 
     def __init__(self, client: GrocyClient, recipes: dict[int, dict], products: dict[int, dict]):
         self.client = client
@@ -73,7 +73,7 @@ class Household:
         return self._rows[recipe_id]
 
     async def unchecked(self) -> set[int]:
-        """The ingredients set in Grocy not to be checked for stock; the view does not say."""
+        """The ingredients set in Grocy not to be checked for stock; the view lacks that setting."""
         if self._unchecked is None:
             rows = await self.client.get_objects("recipes_pos", "not_check_stock_fulfillment=1")
             self._unchecked = {int(row["id"]) for row in rows}
@@ -134,7 +134,7 @@ class Household:
                     need.amount += (tidy_amount(row.get("recipe_amount")) or 0.0) * factor
 
     def report_not_counted(self, result: dict) -> None:
-        """Say in `result` which ingredients `add_needs` left out, as they have no amount."""
+        """List in `result` the ingredients that `add_needs` left out, as they have no amount."""
         for recipe_id, names in self._not_counted.items():
             recipe_name = str(self.recipes[recipe_id].get("name") or f"Recipe {recipe_id}")
             products = sorted(names)
@@ -153,7 +153,7 @@ class Household:
 
 @dataclass
 class Share:
-    """What one product's needs in the window get from the stock."""
+    """The share of the stock that covers one product's needs in the window."""
 
     # the stock they can count on, a parent product's with what its child products leave
     available: float = 0.0
@@ -174,8 +174,8 @@ class StockPool:
     unit through a unit conversion that applies to the child, and as it is without one. Only a
     product without a parent of its own is a parent in this; a grandchild's stock counts for its
     own parent only, as in Grocy. A child's need draws on its own stock; a parent's draws on its
-    own first, then on what its children leave. Which stock Grocy books when a meal is cooked
-    goes by best-before date, so this is a share that fits the needs, not a forecast of it.
+    own first, then on what its children leave. Grocy books stock by best-before date when a
+    meal is cooked, so this is a share that fits the needs, not a forecast of it.
     """
 
     def __init__(
@@ -326,8 +326,8 @@ async def shopping_actions(
 
     Stock and list lines that `earlier_needs` will use do not count. The stock is shared out
     once, also between a parent product and its child products (see `StockPool`); list lines
-    count for their own product only. Each product gets an entry in `result["products"]` saying
-    how its amount came about; one to buy gets an action that adds it to list `list_id`, or
+    count for their own product only. Each product gets an entry in `result["products"]` that
+    explains its amount; one to buy gets an action that adds it to list `list_id`, or
     raises its open line there. Without `count_lists` what the lists hold is not netted, as for
     a recipe set in Grocy not to check against the shopping list.
     """
@@ -375,7 +375,7 @@ async def shopping_actions(
         share = shares[product_id]
 
         def beyond(on_list: float, need: Need = need, share: Share = share) -> float:
-            """What is to buy when the lists hold `on_list`; 0 or less is nothing."""
+            """The amount to buy when the lists hold `on_list`; 0 or less is nothing."""
             # what the earlier meals need beyond stock is what the lines on a list are for first
             listed = max(0.0, on_list - share.earlier_short) if count_lists else 0.0
             amount = share.short - listed
@@ -455,9 +455,9 @@ async def workflow_meal_plan_shopping_apply_data(
     fails; the error names those already applied, which must not be sent again.
 
     A one-step command, which works the actions out and writes them at once, passes `rerun`,
-    what to do after a failure. Its caller saw no preview and sends no actions: the error says
-    the line changed while the amounts were being written, names what was already added, and
-    ends with `rerun`.
+    the advice after a failure. Its caller saw no preview and sends no actions: the error
+    reports that the line changed while the amounts were being written, names what was already
+    added, and ends with `rerun`.
     """
     parsed = parse_model_list(actions, MealPlanShoppingAction, "actions")
     applied: list[str] = []
@@ -515,10 +515,10 @@ async def workflow_meal_plan_shopping_apply_data(
 
 
 def _one_step_stopped(error: GrocyError, failed: str, applied: list[str], rerun: str) -> GrocyError:
-    """The error of a one-step command that stopped at `failed`, saying what it already added.
+    """The error of a one-step command that stopped at `failed`, naming what it already added.
 
     It keeps the original error's type, attributes and text, so a failure that may still have
-    reached Grocy keeps saying so.
+    reached Grocy keeps reporting that.
     """
     text = str(error)
     if applied:

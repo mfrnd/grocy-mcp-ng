@@ -170,7 +170,7 @@ async def test_an_array_is_taken_as_such_and_as_a_string_of_json(grocy, given):
         ("workflow_stock_apply", {"actions": ["open"]}, r"actions\.0\n.*valid dictionary"),
     ],
 )
-async def test_what_is_no_object_or_array_is_refused_with_the_parameters_name(
+async def test_a_value_that_is_no_object_or_array_is_refused_with_the_parameters_name(
     tool, arguments, message
 ):
     with pytest.raises(ValidationError, match=message):
@@ -502,7 +502,7 @@ _TAKING_AWAY = ("delete", "remove", "clear", "undo", "consume", "apply", "invent
 _ONLY_READING = ("_list", "_details", "_view", "_preview", "_overdue", "_due", "_history")
 
 
-async def test_annotations_agree_with_what_each_tool_name_says_it_does():
+async def test_annotations_agree_with_what_each_tool_name_promises():
     for tool in await create_mcp_server().list_tools():
         assert tool.annotations is not None, tool.name
         # As a client receives them
@@ -651,7 +651,7 @@ async def test_allowed_hosts_are_checked_at_any_bind_address(allowed_hosts, host
     assert (await _status_for_host(allowed_hosts, host) == 421) is refused
 
 
-def test_allowed_hosts_are_refused_when_fastmcp_is_told_to_check_nothing(monkeypatch):
+def test_allowed_hosts_are_refused_when_fastmcp_is_set_to_check_nothing(monkeypatch):
     monkeypatch.setattr(fastmcp.settings, "http_host_origin_protection", False)
     with pytest.raises(ValueError, match="FASTMCP_HTTP_HOST_ORIGIN_PROTECTION"):
         http_guard(["grocy.example.com"])
@@ -699,7 +699,7 @@ def test_main_refuses_allowed_hosts_over_stdio(monkeypatch):
 
 
 @pytest.mark.parametrize("mode", ["auto", "legacy"])
-async def test_clients_are_told_the_version_of_the_installed_package(mode):
+async def test_clients_get_the_version_of_the_installed_package(mode):
     """FastMCP, given no version, reports its own; the MCP protocol eras carry it apart."""
     async with Client(create_mcp_server(), mode=mode) as client:
         assert client.server_info.version == metadata.version("grocy-mcp-ng")

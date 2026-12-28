@@ -380,7 +380,7 @@ def no_config(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("config", "said"),
+    ("config", "reported"),
     [
         (None, "Grocy URL not configured"),
         (b'[grocy]\nurl = "http://grocy.test"', "API key not configured"),
@@ -388,10 +388,10 @@ def no_config(monkeypatch, tmp_path):
         (b'[grocy]\nurl = "http://a:b"', "URL is not valid"),
     ],
 )
-def test_an_unusable_configuration_is_one_error(no_config, config, said):
+def test_an_unusable_configuration_is_one_error(no_config, config, reported):
     if config is not None:
         (no_config / "config.toml").write_bytes(config)
-    assert said in _shown_error(["stock", "overview"])
+    assert reported in _shown_error(["stock", "overview"])
 
 
 def test_a_local_file_that_cannot_be_read_or_written_is_one_error(
@@ -615,7 +615,7 @@ def test_description_length_is_a_number_or_full():
     assert "or full" in result.output
 
 
-def test_best_match_takes_the_best_candidate_and_says_so_on_stderr():
+def test_best_match_takes_the_best_candidate_and_reports_it_on_stderr():
     with patch("grocy_mcp.cli.app._client") as mock_client_factory:
         mock_client = MagicMock()
         items = [{"id": 40, "name": "Kitchen scale"}]
@@ -980,7 +980,7 @@ def _usage(**purchases):
     }
 
 
-def test_stock_usage_stats_says_when_purchases_without_a_price_are_left_out_of_the_spend():
+def test_stock_usage_stats_reports_when_purchases_without_a_price_are_left_out_of_the_spend():
     stats = _usage(
         count=3,
         total_amount=6,

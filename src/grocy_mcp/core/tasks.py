@@ -84,7 +84,7 @@ async def task_create(
     return f"Task '{name}' created (ID {task_id})."
 
 
-# What `task_update` can empty, with Grocy's name of the field
+# The fields `task_update` can empty, with Grocy's name of each
 _CLEARABLE = {
     "due_date": "due_date",
     "assigned_to": "assigned_to_user_id",

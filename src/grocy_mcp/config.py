@@ -18,7 +18,7 @@ from grocy_mcp.exceptions import GrocyConfigError
 class Config:
     url: str
     api_key: str = field(repr=False)
-    # Where the key came from, safe to log: "--api-key", "GROCY_API_KEY", "GROCY_API_KEY_FILE"
+    # The source of the key, safe to log: "--api-key", "GROCY_API_KEY", "GROCY_API_KEY_FILE"
     # or "config file". Never the key itself.
     key_source: str
 

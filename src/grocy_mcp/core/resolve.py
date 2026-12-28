@@ -4,7 +4,7 @@ A name resolves only when it is an item's exact name, ignoring case, spacing and
 a numeric ID. Anything else is refused with the closest candidates, ranked the way
 `discover_candidates` ranks them, so that no tool acts on a guess. The CLI's
 `--best-match` takes the one candidate that holds the name as whole words or is the name
-with a typo, and says which one it took.
+with a typo, and names the candidate it took.
 """
 
 from __future__ import annotations
@@ -23,8 +23,8 @@ from grocy_mcp.exceptions import GrocyResolveError
 # The kinds of match, best first.
 MATCH_KINDS = ("exact", "prefix", "word", "substring", "spelling")
 CANDIDATES_SHOWN = 5
-# How alike a name or a run of its words must be to count as a spelling of the query, and for
-# `--best-match` to take it: short words spelt alike are often different things ("peas" and
+# The likeness that a name or a run of its words needs to count as a spelling of the query, and for
+# `--best-match` to take it: short words spelled alike are often different things ("peas" and
 # "Pears" are 0.89 alike), so a pick needs more.
 _SPELLING_RATIO = 0.8
 _PICKED_SPELLING_RATIO = 0.9
@@ -41,11 +41,11 @@ _SINGULAR = {
     "equipment": "equipment item",
     "task_categories": "task category",
 }
-# Where the entity's name does not read as its plural
+# The entities whose name does not read as its plural
 _PLURAL = {"shopping_locations": "stores", "equipment": "equipment items"}
 
 # While set, a name with no exact match resolves to its single best candidate, and each pick is
-# told to this function before the tool goes on. Only the CLI sets it, for one command.
+# passed to this function before the tool goes on. Only the CLI sets it, for one command.
 _on_pick: ContextVar[Callable[[str], None] | None] = ContextVar("on_pick", default=None)
 
 
@@ -110,8 +110,8 @@ def rank_candidates(
     """The items whose name matches `query`, best first.
 
     An exact name comes first, then names that start with the query, names with a word that
-    starts with it, names that hold it anywhere, and names spelt nearly like it (or with a run of
-    words spelt nearly like it). Within a kind, the name closer to the query as a whole comes
+    starts with it, names that hold it anywhere, and names spelled nearly like it (or with a run of
+    words spelled nearly like it). Within a kind, the name closer to the query as a whole comes
     first.
     """
     key = name_key(query)

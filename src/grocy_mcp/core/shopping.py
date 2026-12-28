@@ -16,7 +16,7 @@ async def _product_name_map(client: GrocyClient) -> dict[int, str]:
 
 
 def _done(item: dict) -> str:
-    """What follows an item's name when it is ticked off."""
+    """The text after the name of an item that is ticked off."""
     return " (done)" if is_truthy_value(item.get("done")) else ""
 
 
@@ -59,7 +59,7 @@ async def shopping_list_add(
 
     A note-only line (no ``product``) is for things that have no Grocy product, e.g.
     "Spinat 300 g (Tue)". With ``skip_if_present`` nothing is added when the product (or an
-    identical note) is already on the list, and the reply says which item matched.
+    identical note) is already on the list, and the reply names the item that matched.
     """
     if not product and not (note or "").strip():
         raise GrocyValidationError("Give a product, or a note for a note-only line.")

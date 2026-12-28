@@ -236,7 +236,7 @@ def _check_key_at_start() -> None:
         ) from None
 
 
-# How HTTP callers are authenticated (`--auth`); stdio has no mode, its key is the caller's own.
+# The authentication of HTTP callers (`--auth`); stdio has no mode, its key is the caller's own.
 AUTH_MODES = ("shared", "passthrough")
 
 
@@ -259,7 +259,8 @@ class GrocyKeyVerifier(TokenVerifier):
         except GrocyAuthError:
             return None
         except GrocyError as e:
-            # Grocy did not answer, or the key cannot be one: refused too, and the log says why
+            # Grocy did not answer, or the key cannot be one: refused too, and the log has the
+            # reason
             _log.warning("Checking a caller's key against Grocy failed: %s", _one_line(e))
             return None
         return AccessToken(
@@ -311,7 +312,7 @@ async def _get_client() -> AsyncIterator[GrocyClient]:
 
 
 def _from_json(value: object) -> object:
-    """What a string holds as JSON; anything else, such as a real object or array, as it is."""
+    """The JSON value of a string; anything else, such as a real object or array, as it is."""
     if not isinstance(value, str):
         return value
     try:
@@ -363,7 +364,7 @@ _CORE_PREFIXES = ("discover_", "system_")
 """Tools in the `core` set, which no `--toolsets` leaves out: discovery, system information and
 the users."""
 
-# What a tool does to Grocy, told to clients as MCP tool annotations so that they can, for
+# The effect of a tool on Grocy, passed to clients as MCP tool annotations so that they can, for
 # instance, let read-only tools run without asking. A tool talks to one Grocy and nothing else,
 # so it is not open-world, unless Grocy passes its request on to the internet.
 # The hints go by their names in the protocol, which are camelCase.
@@ -504,14 +505,14 @@ def create_mcp_server(
             information and discovery). All when None.
     """
     auth = GrocyKeyVerifier(passthrough_url) if passthrough_url else None
-    # Without a version, FastMCP tells clients its own
+    # Without a version, FastMCP sends clients its own
     mcp = FastMCP("grocy-mcp", version=__version__, instructions=_INSTRUCTIONS, auth=auth)
 
     def tool(effect: ToolAnnotations, *also_in: str) -> Callable[[Callable[..., Any]], Any]:
         """Register a tool under its function's name without `_tool`, in its toolset.
 
         Args:
-            effect: What the tool does to Grocy: `READ_ONLY`, `ADDITIVE`, `IDEMPOTENT` or
+            effect: The effect of the tool on Grocy: `READ_ONLY`, `ADDITIVE`, `IDEMPOTENT` or
                 `DESTRUCTIVE`, sent to clients as the tool's annotations.
             also_in: Further toolsets that offer the tool, besides its own.
         """
@@ -547,7 +548,7 @@ def create_mcp_server(
         """List all products currently in stock with their quantities.
 
         Returns each product with its ID, name, and amount. A parent product's amount counts
-        its child products, which are also listed themselves, and says how much is its own.
+        its child products, which are also listed themselves, and is followed by its own share.
         Use this to see what is available before adding, consuming, or transferring stock.
         """
         async with _get_client() as client:
@@ -562,7 +563,7 @@ def create_mcp_server(
         has passed.
 
         Args:
-            days: How many days ahead count as due soon (default 5).
+            days: The number of days ahead that count as due soon (default 5).
         """
         async with _get_client() as client:
             return await stock_expiring(client, days)
@@ -654,10 +655,10 @@ def create_mcp_server(
         consume location first, if it has one, then opened, then earliest due), which may not
         be the one actually used. Give `from_location` to take from a specific location, e.g.
         the freezer; if that location holds less than `amount`, nothing is consumed and the
-        error says where the stock is.
+        error names the places of the stock.
 
         A parent product gives only its own stock, not that of its child products: for more
-        than its own nothing is consumed and the error says so; consume the child instead.
+        than its own nothing is consumed and the call fails; consume the child instead.
 
         For a product with tare weight handling `amount` is net, the container left out.
         Grocy's rounding can refuse a consume of all its stock with an error about the tare
@@ -732,7 +733,7 @@ def create_mcp_server(
 
     @tool(READ_ONLY)
     async def stock_usage_stats_tool(product: NameOrId, days: int = 90) -> dict:
-        """Summarise a product's purchases, consumption and opens over a window of days.
+        """Summarize a product's purchases, consumption and opens over a window of days.
 
         Returns purchases (count, total amount, dates, total spent and average unit price
         over the purchases that have a price, with unpriced_purchases and
@@ -798,15 +799,15 @@ def create_mcp_server(
 
         Undoing an add removes the whole stock entry it went to: also other adds with the same
         details, which Grocy keeps as one entry, and only what is left of it after a part was
-        consumed or split off by opening. The reply says so when the amount removed is not the
-        booking's.
+        consumed or split off by opening. When the amount removed differs from the
+        booking's, the reply reports it.
 
         Undoing the transfer of a whole stock entry, also one that an opening made, brings it back
         at the product's default location instead of where it was, and an opened one as unopened.
         When an entry is in several parts, or some of it was consumed or opened since, the undo of
         a transfer or an opening can also change the wrong part, leave it opened or leave a
-        negative amount. The reply then says what there should be where and lists the entries as
-        they are now, to be corrected with stock_edit_entry.
+        negative amount. The reply then gives the right amount for each place and lists the entries
+        as they are now, to be corrected with stock_edit_entry.
 
         With `whole_transaction`, every booking of the same transaction that is not undone yet
         is undone. One consume, transfer or opening can touch several stock entries, and a
@@ -872,7 +873,7 @@ def create_mcp_server(
     ) -> str:
         """Correct the stock level for a product by setting an absolute quantity.
 
-        Use this when the actual count differs from what Grocy shows — e.g. after a manual
+        Use this when the actual count differs from the amount in Grocy, e.g. after a manual
         count. This replaces the current amount, not adds to it.
 
         When the amount goes up Grocy adds the difference as a new stock entry, and
@@ -881,7 +882,7 @@ def create_mcp_server(
         stock_add; without them Grocy uses the product's last price and store, its default
         best-before days (its default days after freezing when the location given is a
         freezer), its default location and today as the purchase date. When the amount goes
-        down or stays the same they are not used, and the reply says so; a location or store
+        down or stays the same they are not used, and the reply reports it; a location or store
         ID that does not exist is refused even then.
 
         When the amount goes down Grocy chooses the units itself: those at the product's
@@ -891,7 +892,7 @@ def create_mcp_server(
         location use stock_consume with from_location instead. Give `opened_amount` for the
         right split: 2 in all with 1 opened leaves one unopened and one opened pack. The
         reply always shows the resulting unopened and opened amounts. An inventory that is
-        only partly carried out is an error that says what was written, such as the amount
+        only partly carried out is an error that lists what was written, such as the amount
         set but fewer units opened than `opened_amount`, or more, since Grocy cannot un-open
         units.
 
@@ -944,7 +945,7 @@ def create_mcp_server(
         unopened and opened amounts.
 
         Grocy cannot open products with tare weight handling: for one, nothing is changed and
-        the error says so; stock_edit_entry with open marks a stock entry opened.
+        the call fails; stock_edit_entry with open marks a stock entry opened.
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
@@ -957,14 +958,14 @@ def create_mcp_server(
     async def stock_search_tool(query: str, include_userfields: bool = False) -> str:
         """Search for products by name substring or barcode.
 
-        Returns matching product names and IDs. Use this when you are not sure of the exact
-        product name. For a direct barcode lookup with stock details, use stock_barcode
+        Returns matching product names and IDs. Use this when the exact product name is
+        uncertain. For a direct barcode lookup with stock details, use stock_barcode
         instead.
 
         With `include_userfields` it also finds products by what is written in their userfields,
         such as a note, the name in another language or a link to a store. Upper and lower case
         count as the same there, and URL-encoded text, as in a link, is decoded. Products found
-        that way say which userfield matched.
+        that way name the userfield that matched.
 
         Args:
             query: Search string to match against product names and barcodes.
@@ -1039,7 +1040,7 @@ def create_mcp_server(
         For things that have no Grocy product (e.g. "Spinach 300 g (Tue)") leave out
         `product` and give only `note`. The reply contains the new item ID. With
         `skip_if_present` nothing is added when the product (or an identical note) is
-        already on the list, and the reply says which item matched.
+        already on the list, and the reply names the item that matched.
 
         Args:
             product: Product name (e.g. "Butter") or numeric product ID. Optional when
@@ -1112,7 +1113,7 @@ def create_mcp_server(
     async def shopping_list_add_below_min_stock_tool(list_id: int = 1) -> str:
         """Add all products that are below their minimum stock level to the shopping list.
 
-        This is a bulk operation — it scans all products and adds any that are below their
+        This is a bulk operation: it scans all products and adds any that are below their
         configured minimum stock quantity.
 
         Args:
@@ -1163,7 +1164,7 @@ def create_mcp_server(
             description_length: The most characters of each description, as one line of
                 plain text (default 100; 0 leaves them out), or "full" for the whole
                 description in description_format.
-            description_format: How a whole description is shown: "markdown" (the default),
+            description_format: Format of a whole description: "markdown" (the default),
                 "plain" or "html", Grocy's own value.
         """
         async with _get_client() as client:
@@ -1184,9 +1185,9 @@ def create_mcp_server(
 
         Args:
             recipe: Recipe name (e.g. "Spaghetti Bolognese") or numeric recipe ID.
-            description_format: How the description is shown: "markdown" (the default),
+            description_format: Format of the description: "markdown" (the default),
                 "plain" or "html", Grocy's own value. Markdown and plain text are converted
-                from Grocy's HTML as far as they can say it: underline, colours, font sizes and
+                from Grocy's HTML as far as they can express it: underline, colors, font sizes and
                 alignment become plain text, an embedded video a link.
         """
         async with _get_client() as client:
@@ -1197,7 +1198,7 @@ def create_mcp_server(
         """Check whether a recipe can be made with current stock, or list which recipes can.
 
         Reports whether all ingredients are available; if not, lists each missing
-        product with its shortfall and says whether the shopping list covers it.
+        product with its shortfall and whether the shopping list covers it.
         Without `recipe`, lists all recipes with their ID: those that can be made, then
         the others with how many products are missing, fewest first, and whether the
         shopping list covers them.
@@ -1218,7 +1219,7 @@ def create_mcp_server(
     async def recipe_consume_tool(recipe: NameOrId, allow_partial: bool = False) -> str:
         """Consume stock for all ingredients of a recipe, as when it was cooked.
 
-        Takes the amounts for the desired servings set in the recipe, whatever the meal plan says:
+        Takes the amounts for the desired servings set in the recipe, whatever the meal plan has:
         recipe_details shows them, recipe_update sets them. A planned meal is not ticked off by
         it; meal_plan_update does that.
 
@@ -1230,7 +1231,7 @@ def create_mcp_server(
         recipe_consume_preview shows what would be deducted. An ingredient set in Grocy not to be
         checked for stock never refuses; the result names it. A recipe with 0 servings has no
         amounts and is refused. When the recipe produces a product, Grocy books it, and the result
-        says so. When that product is inactive or set to have no stock of its own, nothing is
+        reports it. When that product is inactive or set to have no stock of its own, nothing is
         consumed.
 
         Args:
@@ -1299,7 +1300,7 @@ def create_mcp_server(
                          product's stock unit). Use stock_search to find product IDs.
                          Example: [{"product_id": 1, "amount": 2},
                          {"product_id": 5, "amount": 0.5}].
-            description_format: How the description is given: "markdown" (the default),
+            description_format: Format of the given description: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
             base_servings: Number of servings that the ingredient amounts are for (default 1);
                 Grocy takes it for the desired servings too.
@@ -1336,7 +1337,7 @@ def create_mcp_server(
                          product's stock unit).
                          Example: [{"product": "Flour", "amount": 2},
                          {"product": "Banana", "amount": 3}].
-            description_format: How the description is given: "markdown" (the default),
+            description_format: Format of the given description: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
             base_servings: Number of servings that the ingredient amounts are for (default 1);
                 Grocy takes it for the desired servings too.
@@ -1364,7 +1365,8 @@ def create_mcp_server(
         picture file: deleting the picture of one, in Grocy or with file_delete, removes it from
         the other too. Without a name, Grocy calls the copy "Copy of <name>" in its own
         language. Two recipes may have one name; a tool then asks for the ID. When something
-        fails, a copy may be there all the same: the error says what to check before copying again.
+        fails, a copy may be there all the same: the error names the check to make before copying
+        again.
 
         Args:
             recipe: Exact recipe name or numeric recipe ID to copy.
@@ -1397,9 +1399,9 @@ def create_mcp_server(
             recipe: Current recipe name or ID to update.
             name: New name (omit to keep current).
             description: New description (omit to keep current). It replaces the whole
-                description: to keep formatting Markdown cannot say, read it with
+                description: to keep formatting Markdown cannot express, read it with
                 `description_format` "html" and give it back as "html".
-            description_format: How the description is given: "markdown" (the default),
+            description_format: Format of the given description: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
             desired_servings: New number of servings to cook (greater than 0).
             base_servings: New number of servings that the ingredient amounts are for (greater
@@ -1619,9 +1621,9 @@ def create_mcp_server(
 
         Args:
             product: Product name (e.g. "Milk") or numeric product ID.
-            description_format: How the description is shown: "markdown" (the default),
+            description_format: Format of the description: "markdown" (the default),
                 "plain" or "html", Grocy's own value. Markdown and plain text are converted
-                from Grocy's HTML as far as they can say it: underline, colours, font sizes and
+                from Grocy's HTML as far as they can express it: underline, colors, font sizes and
                 alignment become plain text, an embedded video a link.
         """
         async with _get_client() as client:
@@ -1671,7 +1673,7 @@ def create_mcp_server(
                 shopping_locations lists them.
             parent_product: Optional name or ID of the product this one is a kind of.
             description: Optional description.
-            description_format: How the description is given: "markdown" (the default), "plain"
+            description_format: Format of the given description: "markdown" (the default), "plain"
                 (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
         async with _get_client() as client:
@@ -1721,16 +1723,16 @@ def create_mcp_server(
 
         Items are given by name or ID and must exist (the error lists the valid values). A unit
         other than the stock unit is refused as long as Grocy cannot convert it, as it would
-        take 1 for 1: the error says how to create the conversion with catalog_create. The
+        take 1 for 1: the error explains how to create the conversion with catalog_create. The
         stock unit cannot be changed here, as that converts the product's amounts everywhere.
 
         Args:
             product: Product name or numeric ID.
             name: Optional new name.
             description: Optional new description. It replaces the whole description: to keep
-                formatting Markdown cannot say, read it with `description_format` "html" and
+                formatting Markdown cannot express, read it with `description_format` "html" and
                 give it back as "html".
-            description_format: How the description is given: "markdown" (the default), "plain"
+            description_format: Format of the given description: "markdown" (the default), "plain"
                 (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
             product_group: Product group name or ID.
             location: Name or ID of the default location, where new stock goes.
@@ -1811,7 +1813,7 @@ def create_mcp_server(
         Args:
             product: Product name or numeric ID.
             barcode: The exact barcode string (e.g. "5000112637922").
-            amount: How much the package with this barcode holds, which Grocy fills in when it
+            amount: The amount in the package with this barcode, which Grocy fills in when it
                 is scanned.
             unit: Name or ID of the quantity unit `amount` is in, the stock unit when omitted;
                 it needs a conversion to the stock unit.
@@ -1881,11 +1883,12 @@ def create_mcp_server(
         `product_to_keep` and deletes `product_to_remove` with its settings and userfields;
         `product_to_keep` keeps its own.
 
-        What Grocy would get wrong is refused before anything is changed, with what to change
-        first: products with different stock units, unit conversions of `product_to_remove` that
-        could change those of `product_to_keep`, a barcode whose amount could change, a duplicate
-        that has child products or that a chore consumes, stock for a product set to have none of
-        its own, and an inactive product. When Grocy refuses the merge, nothing is changed either.
+        A merge that Grocy would get wrong is refused before anything is changed, with the
+        change to make first: products with different stock units, unit conversions of
+        `product_to_remove` that could change those of `product_to_keep`, a barcode whose amount
+        could change, a duplicate that has child products or that a chore consumes, stock for a
+        product set to have none of its own, and an inactive product. When Grocy refuses the merge,
+        nothing is changed either.
 
         Args:
             product_to_keep: Exact name or ID of the product that stays.
@@ -1900,7 +1903,7 @@ def create_mcp_server(
 
         Grocy makes the request, to the plugin's source on the internet (Open Food Facts for
         OpenFoodFactsBarcodeLookupPlugin), and creates nothing. The reply gives the name and
-        image URL the plugin found, or says that it found nothing. The Open Food Facts plugin
+        image URL the plugin found, or reports that it found nothing. The Open Food Facts plugin
         looks up only the digits of a barcode and drops its other characters, and it also
         reports nothing found when its site answers with an error. The location and units in
         the reply are set by the plugin: the plugins Grocy ships take Grocy's presets for a new
@@ -1959,7 +1962,7 @@ def create_mcp_server(
 
         This records an execution and advances the next scheduled time from it. A chore that
         consumes a product takes it from stock; if too little is there, Grocy consumes nothing but
-        records the chore as done all the same, and the error says so.
+        records the chore as done all the same, and the error reports it.
 
         Args:
             chore: Chore name (e.g. "Vacuum living room") or numeric chore ID.
@@ -1972,8 +1975,8 @@ def create_mcp_server(
                 tracks by date only keeps the day.
             skip: Pass over the next date without marking the chore as done; `tracked_time` is
                 then the date it was due unless given; today's date there passes over all the
-                dates an overdue chore has missed. The reply says when it is due next, which
-                stays the same for an "adaptive" chore done less than twice. Whose turn is next
+                dates an overdue chore has missed. The reply gives the next due date, which
+                stays the same for an "adaptive" chore done less than twice. The next turn
                 follows from `done_by`, so give the user who was to do it. A chore without a
                 schedule has none to skip, and Grocy takes the chore's product from stock for a
                 skipped date too; to only move a date use chore_update.
@@ -1985,9 +1988,9 @@ def create_mcp_server(
     async def chore_undo_tool(chore: NameOrId) -> str:
         """Undo the most recent execution of a chore, or the most recent skip.
 
-        Takes back the last recorded execution; the reply says when the chore is due then.
+        Takes back the last recorded execution; the reply gives the next due date.
         Grocy keeps the later date of a weekly chore that was done or skipped before that; set
-        the old one with chore_update. What the chore took from stock stays taken, and a next
+        the old one with chore_update. Stock that the chore took stays taken, and a next
         date that had been moved with chore_update is not moved again.
 
         Args:
@@ -2025,7 +2028,7 @@ def create_mcp_server(
             start_date: First due date (YYYY-MM-DD); now on the Grocy server when
                 omitted.
             description: Optional description.
-            assignment_type: How Grocy chooses who is next among `assigned_to`: "no-assignment"
+            assignment_type: The way Grocy chooses who is next among `assigned_to`: "no-assignment"
                 (nobody), "in-alphabetical-order" (in turn, by name), "who-least-did-first" or
                 "random". With one user, each of the last three is always that one.
             assigned_to: IDs of the Grocy users the chore is shared among, as system_user_list
@@ -2033,7 +2036,7 @@ def create_mcp_server(
                 USERS_READ only the key's own ID can be checked, and any other is refused.
             product: Optional name or ID of a product that the chore takes from stock each time
                 it is done; needs `product_amount`.
-            product_amount: How much of `product` it takes, in the product's stock unit.
+            product_amount: The amount of `product` it takes, in the product's stock unit.
         """
         async with _get_client() as client:
             return await chore_create(
@@ -2106,7 +2109,7 @@ def create_mcp_server(
             reassigned_to: ID of the Grocy user who does it the next time only.
             product: Optional name or ID of a product that the chore takes from stock each time
                 it is done; needs `product_amount`.
-            product_amount: How much of `product` it takes, in the product's stock unit. Alone,
+            product_amount: The amount of `product` it takes, in the product's stock unit. Alone,
                 it changes the amount of the product the chore has.
             active: False retires the chore: it is no longer due nor listed, and keeps its
                 history. Its name and ID still work here, to bring it back with true.
@@ -2339,7 +2342,7 @@ def create_mcp_server(
                 catalog_list with meal_plan_sections shows.
             product: Optional name or ID of a product to plan instead of a recipe; needs
                 `product_amount`.
-            product_amount: How much of `product`, in its stock unit.
+            product_amount: The amount of `product`, in its stock unit.
         """
         async with _get_client() as client:
             return await meal_plan_add(
@@ -2438,9 +2441,9 @@ def create_mcp_server(
         end_date: str | None = None,
         section_id: int | None = None,
     ) -> dict:
-        """Summarise the meal plan over a date range, with recipe, product and section names.
+        """Summarize the meal plan over a date range, with recipe, product and section names.
 
-        Each entry also says whether it is done and for how many servings a recipe is planned.
+        Each entry also shows whether it is done and the planned servings of a recipe.
 
         Args:
             start_date: Optional start date filter in YYYY-MM-DD format.
@@ -2488,7 +2491,7 @@ def create_mcp_server(
             entity: Catalog entity that can be written, e.g. product_groups;
                 products_last_purchased and products_average_price are read-only.
             data: JSON object of the new record's fields, e.g. {"name": "Spices"}. A
-                quantity_unit_conversions record says how many of one unit another is: with
+                quantity_unit_conversions record sets how many of one unit another is: with
                 {"from_qu_id": 3, "to_qu_id": 2, "factor": 6} 1 of unit 3 is 6 of unit 2, for
                 all products, or with a "product_id" for that one only.
         """
@@ -2589,7 +2592,7 @@ def create_mcp_server(
 
         Args:
             name: Battery name.
-            used_in: Optional text saying what the battery is used in.
+            used_in: Optional text naming the device that uses the battery.
             charge_interval_days: Days between charges; 0 (the default) tracks no interval.
             description: Optional description.
         """
@@ -2610,7 +2613,7 @@ def create_mcp_server(
         Args:
             battery: Battery name or numeric battery ID.
             name: Optional new name.
-            used_in: Optional new text saying what the battery is used in.
+            used_in: Optional new text naming the device that uses the battery.
             charge_interval_days: Optional new number of days between charges; 0 tracks none.
             description: Optional new description.
             active: False retires the battery: it is no longer due nor listed, and keeps its
@@ -2634,7 +2637,7 @@ def create_mcp_server(
             description_length: The most characters of each description, as one line of
                 plain text (default 100; 0 leaves them out), or "full" for the whole
                 description in description_format.
-            description_format: How a whole description is shown: "markdown" (the default),
+            description_format: Format of a whole description: "markdown" (the default),
                 "plain" or "html", Grocy's own value.
         """
         async with _get_client() as client:
@@ -2648,10 +2651,10 @@ def create_mcp_server(
 
         Args:
             equipment: Equipment name or numeric ID.
-            description_format: How the description is shown: "markdown" (the default),
+            description_format: Format of the description: "markdown" (the default),
                 "plain" or "html", Grocy's own value. Markdown and plain text are
-                converted from Grocy's HTML as far as they can say it: underline,
-                colours, font sizes and alignment become plain text, an embedded video a
+                converted from Grocy's HTML as far as they can express it: underline,
+                colors, font sizes and alignment become plain text, an embedded video a
                 link.
         """
         async with _get_client() as client:
@@ -2668,7 +2671,7 @@ def create_mcp_server(
         Args:
             name: Equipment name, unique in Grocy.
             description: Optional description.
-            description_format: How the description is given: "markdown" (the default),
+            description_format: Format of the given description: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
         """
         async with _get_client() as client:
@@ -2688,9 +2691,9 @@ def create_mcp_server(
             equipment: Equipment name or numeric ID.
             name: Optional new name.
             description: Optional new description. It replaces the whole description: to
-                keep formatting Markdown cannot say, read it with `description_format`
+                keep formatting Markdown cannot express, read it with `description_format`
                 "html" and give it back as "html".
-            description_format: How the description is given: "markdown" (the default),
+            description_format: Format of the given description: "markdown" (the default),
                 "plain" (line breaks kept) or "html", stored as it is. Grocy keeps HTML.
             instruction_manual_file_name: Name of a manual that file_upload stored in the group
                 equipmentmanuals; "" takes it off.
@@ -2866,8 +2869,8 @@ def create_mcp_server(
 
         Finds the exact names the other tools and commands take. Candidates are ranked by
         name: the exact name first, then names that start with the query, names with a word
-        that starts with it, names that hold it, and names spelt nearly like it; then items
-        that hold it in another field. Each candidate's "match" says which.
+        that starts with it, names that hold it, and names spelled nearly like it; then items
+        that hold it in another field. Each candidate's "match" names the kind of match.
 
         Args:
             entity: Entity to search: products, recipes, chores, locations, tasks,
@@ -2908,7 +2911,7 @@ def create_mcp_server(
 
         Useful for verifying connectivity and checking compatibility. Grocy's times, as the
         other tools and commands give them, are in this time zone without an offset; the
-        local time says what now, today and yesterday are for this Grocy.
+        local time defines now, today and yesterday for this Grocy.
         """
         async with _get_client() as client:
             return await system_info(client)
@@ -3012,7 +3015,7 @@ def create_mcp_server(
         reaches every record in Grocy without the checks of the other tools, so use the update
         command of the entity's own group where there is one, such as shopping_list_update for
         an item on a shopping list, task_update, chore_update, product_update or
-        recipe_update_ingredient. What is left to this one are settings that those do not have.
+        recipe_update_ingredient. Only settings that those do not have are left to this one.
         Changing qu_id_stock of a product converts its amounts everywhere but in
         min_stock_amount.
 
@@ -3052,7 +3055,7 @@ def create_mcp_server(
         """Set userfield values on an existing Grocy entity object.
 
         This is for custom userfields only (the ones configured under Manage master data >
-        Userfields in Grocy), not regular entity fields — use entity_update for those.
+        Userfields in Grocy), not for regular entity fields: use entity_update for those.
         Userfield names are passed without any 'userfield_' prefix. Only the userfields
         given in `data` change.
 
@@ -3074,8 +3077,8 @@ def create_mcp_server(
         """Preview product matches for normalized external items.
 
         Use this when an LLM or another client has already converted a receipt,
-        chat message, or image into a normalized item list and you need Grocy
-        product IDs before applying stock changes.
+        chat message, or image into a normalized item list and Grocy product
+        IDs are needed before applying stock changes.
 
         An item is `matched` only by the exact barcode or name of one product. When
         its label is only a part of a name, or fits several products, it is
@@ -3133,8 +3136,8 @@ def create_mcp_server(
         Use this after the user confirms a batch (e.g. a stock check-in) instead of calling
         the single-product tools or commands one after another. Actions run in the order
         given. A failing action does not abort the others: each gets its own result with ok
-        true/false and a message or error, and applied_count/failed_count say exactly what
-        was applied.
+        true/false and a message or error, and applied_count and failed_count give
+        the totals.
 
         Args:
             actions: JSON array; each item has "action" and "product" (name or ID):
@@ -3279,7 +3282,7 @@ def main() -> None:
     parser.add_argument(
         "--auth",
         choices=AUTH_MODES,
-        help="How HTTP callers are authenticated, required for streamable-http (also "
+        help="Authentication of HTTP callers, required for streamable-http (also "
         "GROCY_MCP_AUTH). passthrough: each request carries its caller's Grocy API key as "
         "'Authorization: Bearer <key>', and the server holds none. shared: one Grocy API key "
         "held by the server, from GROCY_API_KEY, GROCY_API_KEY_FILE or the config file; "

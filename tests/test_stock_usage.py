@@ -44,7 +44,7 @@ def client():
     return c
 
 
-async def test_usage_stats_summarises_the_window(client):
+async def test_usage_stats_summarizes_the_window(client):
     with patch("grocy_mcp.core.stock_usage.resolve_product", return_value=7):
         stats = await stock_usage_stats_data(client, "Milk", days=90, now=NOW)
 

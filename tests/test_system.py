@@ -328,8 +328,8 @@ async def test_entity_list_refuses_a_malformed_order_limit_or_offset(grocy, kwar
 @pytest.mark.parametrize(
     ("grocy_error", "query", "order"),
     [
-        ("no such column: colour", ["Colour=red"], None),
-        ("no such column: colour", [], "colour:desc"),
+        ("no such column: color", ["Color=red"], None),
+        ("no such column: color", [], "color:desc"),
     ],
 )
 async def test_entity_list_names_a_field_the_entity_does_not_have(
@@ -421,7 +421,7 @@ async def test_user_list_keeps_nothing_private_of_a_user(grocy, mock_api):
 
 
 @pytest.mark.parametrize(
-    ("answer", "said", "unsaid"),
+    ("answer", "reported", "absent"),
     [
         # Grocy's own refusal: the permission is named, the stack trace dropped
         (
@@ -433,10 +433,10 @@ async def test_user_list_keeps_nothing_private_of_a_user(grocy, mock_api):
         ({"error_message": "Blocked by proxy"}, "Blocked by proxy", "USERS_READ"),
     ],
 )
-async def test_user_list_names_the_missing_permission(grocy, mock_api, answer, said, unsaid):
+async def test_user_list_names_the_missing_permission(grocy, mock_api, answer, reported, absent):
     mock_api.get("/users").respond(403, json=answer)
 
     with pytest.raises(GrocyAuthError) as raised:
         await system_user_list_data(grocy)
 
-    assert said in str(raised.value) and unsaid not in str(raised.value)
+    assert reported in str(raised.value) and absent not in str(raised.value)

@@ -70,7 +70,7 @@ async def _require_section(client: GrocyClient, section_id: int) -> None:
 
 
 def meal_state(entry: dict) -> str:
-    """What follows the name of a planned meal: how much of it, and whether it is done."""
+    """The text after the name of a planned meal: its amount, and whether it is done."""
     text = ""
     if entry.get("type") == "recipe" and entry.get("recipe_servings") is not None:
         text = f", {_servings_text(entry['recipe_servings'])}"

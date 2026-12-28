@@ -20,7 +20,7 @@ from grocy_mcp.core.descriptions import (
 )
 from grocy_mcp.exceptions import GrocyValidationError
 
-# What Grocy's editor writes: its toolbar has bold, underline, colour, lists, tables, links,
+# The formats Grocy's editor writes: its toolbar has bold, underline, color, lists, tables, links,
 # pictures and videos.
 EDITOR_HTML = (
     '<p><b>Serves 4.</b> Use <u>fresh</u> <span style="color:red">basil</span> &amp; salt.</p>'
@@ -33,7 +33,7 @@ EDITOR_HTML = (
 )
 
 
-def test_markdown_keeps_what_markdown_can_say():
+def test_markdown_keeps_what_markdown_can_express():
     assert description_from_grocy(EDITOR_HTML, "markdown").splitlines() == [
         "**Serves 4.** Use fresh basil & salt.",
         "",

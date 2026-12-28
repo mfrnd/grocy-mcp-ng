@@ -202,7 +202,7 @@ from grocy_mcp.core.workflows import (
 )
 from grocy_mcp.exceptions import GrocyError
 
-app = typer.Typer(help="Grocy CLI — manage stock, shopping lists, recipes and chores.")
+app = typer.Typer(help="Grocy CLI: manage stock, shopping lists, recipes and chores.")
 stock_app = typer.Typer(
     help="Stock: what is stored where; add, consume, move, open and correct it."
 )
@@ -265,8 +265,8 @@ _best_match: bool = False
 def _run(coro):
     """Run an async coroutine synchronously.
 
-    With `--best-match`, a name with no exact match resolves to its single best candidate, said
-    on stderr as it is taken, before the command acts on it.
+    With `--best-match`, a name with no exact match resolves to its single best candidate,
+    reported on stderr as it is taken, before the command acts on it.
     """
     if not _best_match:
         return asyncio.run(coro)
@@ -433,8 +433,8 @@ def main_callback(
     use_best_match: bool = typer.Option(
         False,
         "--best-match",
-        help="Take the single best candidate for a name that matches nothing exactly, and say "
-        "which on stderr. Without it, and for a product merge, such a name is refused with the "
+        help="Take the single best candidate for a name that matches nothing exactly, and "
+        "name it on stderr. Without it, and for a product merge, such a name is refused with the "
         "closest candidates.",
     ),
     show_version: bool = typer.Option(
@@ -445,7 +445,7 @@ def main_callback(
         help="Print the version of grocy-mcp-ng and exit.",
     ),
 ) -> None:
-    """Grocy CLI — control your Grocy instance from the command line."""
+    """Control a Grocy instance from the command line."""
     global _cli_url, _cli_api_key, _output_json, _best_match
     _cli_url = url
     _cli_api_key = api_key
@@ -461,7 +461,7 @@ def cmd_stock_overview() -> None:
     """List all products currently in stock with their quantities.
 
     Returns each product with its ID, name, and amount. A parent product's amount counts
-    its child products, which are also listed themselves, and says how much is its own.
+    its child products, which are also listed themselves, and is followed by its own share.
     Use this to see what is available before adding, consuming, or transferring stock.
     With --json, Grocy's records as they are: amount is a product's own stock,
     amount_aggregated counts its child products too.
@@ -485,7 +485,7 @@ def cmd_stock_overview() -> None:
 @stock_app.command("expiring", rich_help_panel="View")
 def cmd_stock_expiring(
     days: int | None = typer.Option(
-        None, "--days", min=1, help=("How many days ahead count as due soon (default 5).")
+        None, "--days", min=1, help=("The number of days ahead that count as due soon (default 5).")
     ),
 ) -> None:
     """List products that are due soon, overdue, expired, or below minimum stock.
@@ -640,10 +640,10 @@ def cmd_stock_consume(
     consume location first, if it has one, then opened, then earliest due), which may not
     be the one actually used. Give --from-location to take from a specific location, e.g.
     the freezer; if that location holds less than AMOUNT, nothing is consumed and the
-    error says where the stock is.
+    error names the places of the stock.
 
     A parent product gives only its own stock, not that of its child products: for more
-    than its own nothing is consumed and the error says so; consume the child instead.
+    than its own nothing is consumed and the call fails; consume the child instead.
 
     For a product with tare weight handling AMOUNT is net, the container left out.
     Grocy's rounding can refuse a consume of all its stock with an error about the tare
@@ -819,7 +819,7 @@ def cmd_stock_usage_stats(
         90, "--days", min=1, max=3650, help=("Window in days (default 90, at most 3650).")
     ),
 ) -> None:
-    """Summarise a product's purchases, consumption and opens over a window of days.
+    """Summarize a product's purchases, consumption and opens over a window of days.
 
     Returns purchases (count, total amount, dates, total spent and average unit price
     over the purchases that have a price, with unpriced_purchases and
@@ -943,14 +943,14 @@ def cmd_stock_undo(
 
     Undoing an add removes the whole stock entry it went to: also other adds with the same
     details, which Grocy keeps as one entry, and only what is left of it after a part was
-    consumed or split off by opening. The reply says so when the amount removed is not the
-    booking's.
+    consumed or split off by opening. When the amount removed differs from the
+    booking's, the reply reports it.
 
     Undoing the transfer of a whole stock entry, also one that an opening made, brings it back at
     the product's default location instead of where it was, and an opened one as unopened. When an
     entry is in several parts, or some of it was consumed or opened since, the undo of a transfer
     or an opening can also change the wrong part, leave it opened or leave a negative amount. The
-    reply then says what there should be where and lists the entries as they are now, to be
+    reply then gives the right amount for each place and lists the entries as they are now, to be
     corrected with stock_edit_entry.
 
     With --whole-transaction, every booking of the same transaction that is not undone yet
@@ -1070,7 +1070,7 @@ def cmd_stock_inventory(
 ) -> None:
     """Correct the stock level for a product by setting an absolute quantity.
 
-    Use this when the actual count differs from what Grocy shows — e.g. after a manual
+    Use this when the actual count differs from the amount in Grocy, e.g. after a manual
     count. This replaces the current amount, not adds to it.
 
     When the amount goes up Grocy adds the difference as a new stock entry, and
@@ -1079,7 +1079,7 @@ def cmd_stock_inventory(
     stock_add; without them Grocy uses the product's last price and store, its default
     best-before days (its default days after freezing when the location given is a
     freezer), its default location and today as the purchase date. When the amount goes
-    down or stays the same they are not used, and the reply says so; a location or store
+    down or stays the same they are not used, and the reply reports it; a location or store
     ID that does not exist is refused even then.
 
     When the amount goes down Grocy chooses the units itself: those at the product's
@@ -1089,7 +1089,7 @@ def cmd_stock_inventory(
     location use stock_consume with from_location instead. Give --opened-amount for the
     right split: 2 in all with 1 opened leaves one unopened and one opened pack. The
     reply always shows the resulting unopened and opened amounts. An inventory that is
-    only partly carried out is an error that says what was written, such as the amount
+    only partly carried out is an error that lists what was written, such as the amount
     set but fewer units opened than --opened-amount, or more, since Grocy cannot un-open
     units.
 
@@ -1131,7 +1131,7 @@ def cmd_stock_open(
     unopened and opened amounts.
 
     Grocy cannot open products with tare weight handling: for one, nothing is changed and
-    the error says so; stock_edit_entry with open marks a stock entry opened.
+    the call fails; stock_edit_entry with open marks a stock entry opened.
     """
 
     async def _inner():
@@ -1152,14 +1152,14 @@ def cmd_stock_search(
 ) -> None:
     """Search for products by name substring or barcode.
 
-    Returns matching product names and IDs. Use this when you are not sure of the exact
-    product name. For a direct barcode lookup with stock details, use stock_barcode
+    Returns matching product names and IDs. Use this when the exact product name is
+    uncertain. For a direct barcode lookup with stock details, use stock_barcode
     instead.
 
     With --include-userfields it also finds products by what is written in their userfields,
     such as a note, the name in another language or a link to a store. Upper and lower case
     count as the same there, and URL-encoded text, as in a link, is decoded. Products found
-    that way say which userfield matched.
+    that way name the userfield that matched.
     """
     if _output_json:
 
@@ -1301,7 +1301,7 @@ def cmd_shopping_list_add(
     For things that have no Grocy product (e.g. "Spinach 300 g (Tue)") leave out
     PRODUCT and give only --note. The reply contains the new item ID. With
     --skip-if-present nothing is added when the product (or an identical note) is
-    already on the list, and the reply says which item matched.
+    already on the list, and the reply names the item that matched.
     """
 
     async def _inner():
@@ -1402,7 +1402,7 @@ def cmd_shopping_list_add_below_min_stock(
 ) -> None:
     """Add all products that are below their minimum stock level to the shopping list.
 
-    This is a bulk operation — it scans all products and adds any that are below their
+    This is a bulk operation: it scans all products and adds any that are below their
     configured minimum stock quantity.
     """
 
@@ -1469,7 +1469,7 @@ def cmd_recipe_list(
         typer.Option(
             "--description-format",
             help=(
-                'How a whole description is shown: "markdown", "plain" or "html", Grocy\'s own '
+                'Format of a whole description: "markdown", "plain" or "html", Grocy\'s own '
                 "value; plain by default, Grocy's own value with --json."
             ),
         ),
@@ -1511,10 +1511,10 @@ def cmd_recipe_details(
         typer.Option(
             "--description-format",
             help=(
-                'How the description is shown: "markdown", "plain" or "html", Grocy\'s own value; '
+                'Format of the description: "markdown", "plain" or "html", Grocy\'s own value; '
                 "plain by default, Grocy's own value with --json. Markdown and plain text are "
-                "converted from Grocy's HTML as far as they can say it: underline, colours, font "
-                "sizes and alignment become plain text, an embedded video a link."
+                "converted from Grocy's HTML as far as they can express it: underline, colors, "
+                "font sizes and alignment become plain text, an embedded video a link."
             ),
         ),
     ] = None,
@@ -1557,7 +1557,7 @@ def cmd_recipe_fulfillment(
     """Check whether a recipe can be made with current stock, or list which recipes can.
 
     Reports whether all ingredients are available; if not, lists each missing
-    product with its shortfall and says whether the shopping list covers it.
+    product with its shortfall and whether the shopping list covers it.
     Without RECIPE, lists all recipes with their ID: those that can be made, then
     the others with how many products are missing, fewest first, and whether the
     shopping list covers them.
@@ -1600,7 +1600,7 @@ def cmd_recipe_consume(
 ) -> None:
     """Consume stock for all ingredients of a recipe, as when it was cooked.
 
-    Takes the amounts for the desired servings set in the recipe, whatever the meal plan says:
+    Takes the amounts for the desired servings set in the recipe, whatever the meal plan has:
     recipe_details shows them, recipe_update sets them. A planned meal is not ticked off by
     it; meal_plan_update does that.
 
@@ -1611,7 +1611,7 @@ def cmd_recipe_consume(
     product and its child) can each pass and still be short together.
     recipe_consume_preview shows what would be deducted. An ingredient set in Grocy not to be
     checked for stock never refuses; the result names it. A recipe with 0 servings has no amounts
-    and is refused. When the recipe produces a product, Grocy books it, and the result says so.
+    and is refused. When the recipe produces a product, Grocy books it, and the result reports it.
     When that product is inactive or set to have no stock of its own, nothing is consumed.
     """
 
@@ -1707,7 +1707,7 @@ def cmd_recipe_create(
         typer.Option(
             "--description-format",
             help=(
-                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'Format of the given description: "markdown" (the default), "plain" (line breaks '
                 'kept) or "html", stored as it is. Grocy keeps HTML.'
             ),
         ),
@@ -1760,7 +1760,7 @@ def cmd_recipe_create_by_name(
         typer.Option(
             "--description-format",
             help=(
-                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'Format of the given description: "markdown" (the default), "plain" (line breaks '
                 'kept) or "html", stored as it is. Grocy keeps HTML.'
             ),
         ),
@@ -1816,7 +1816,7 @@ def cmd_recipe_copy(
     picture file: deleting the picture of one, in Grocy or with file_delete, removes it from
     the other too. Without a name, Grocy calls the copy "Copy of <name>" in its own
     language. Two recipes may have one name; a tool then asks for the ID. When something
-    fails, a copy may be there all the same: the error says what to check before copying again.
+    fails, a copy may be there all the same: the error names the check to make before copying again.
     """
 
     async def _inner():
@@ -1836,8 +1836,8 @@ def cmd_recipe_update(
         "-d",
         help=(
             "New description (omit to keep current). It replaces the whole description: to keep "
-            'formatting Markdown cannot say, read it with --description-format "html" and give it '
-            'back as "html".'
+            'formatting Markdown cannot express, read it with --description-format "html" and give '
+            'it back as "html".'
         ),
     ),
     description_format: Annotated[
@@ -1845,7 +1845,7 @@ def cmd_recipe_update(
         typer.Option(
             "--description-format",
             help=(
-                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'Format of the given description: "markdown" (the default), "plain" (line breaks '
                 'kept) or "html", stored as it is. Grocy keeps HTML.'
             ),
         ),
@@ -2256,10 +2256,10 @@ def cmd_product_details(
         typer.Option(
             "--description-format",
             help=(
-                'How the description is shown: "markdown", "plain" or "html", Grocy\'s own value; '
+                'Format of the description: "markdown", "plain" or "html", Grocy\'s own value; '
                 "plain by default, Grocy's own value with --json. Markdown and plain text are "
-                "converted from Grocy's HTML as far as they can say it: underline, colours, font "
-                "sizes and alignment become plain text, an embedded video a link."
+                "converted from Grocy's HTML as far as they can express it: underline, colors, "
+                "font sizes and alignment become plain text, an embedded video a link."
             ),
         ),
     ] = None,
@@ -2345,7 +2345,7 @@ def cmd_product_create(
         typer.Option(
             "--description-format",
             help=(
-                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'Format of the given description: "markdown" (the default), "plain" (line breaks '
                 'kept) or "html", stored as it is. Grocy keeps HTML.'
             ),
         ),
@@ -2413,7 +2413,7 @@ def cmd_product_update(
         "--description",
         help=(
             "Optional new description. It replaces the whole description: to keep formatting "
-            'Markdown cannot say, read it with --description-format "html" and give it back as'
+            'Markdown cannot express, read it with --description-format "html" and give it back as'
             ' "html".'
         ),
     ),
@@ -2422,7 +2422,7 @@ def cmd_product_update(
         typer.Option(
             "--description-format",
             help=(
-                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'Format of the given description: "markdown" (the default), "plain" (line breaks '
                 'kept) or "html", stored as it is. Grocy keeps HTML.'
             ),
         ),
@@ -2549,7 +2549,7 @@ def cmd_product_update(
 
     Items are given by name or ID and must exist (the error lists the valid values). A unit
     other than the stock unit is refused as long as Grocy cannot convert it, as it would take 1
-    for 1: the error says how to create the conversion with catalog_create. The stock unit
+    for 1: the error explains how to create the conversion with catalog_create. The stock unit
     cannot be changed here, as that converts the product's amounts everywhere.
     """
 
@@ -2594,7 +2594,7 @@ def cmd_product_add_barcode(
         None,
         "--amount",
         help=(
-            "How much the package with this barcode holds, which Grocy fills in when it is scanned."
+            "The amount in the package with this barcode, which Grocy fills in when it is scanned."
         ),
     ),
     unit: str | None = typer.Option(
@@ -2711,12 +2711,12 @@ def cmd_product_merge(
     recipes, meal plan entries and shopping list entries of PRODUCT_TO_REMOVE to PRODUCT_TO_KEEP
     and deletes PRODUCT_TO_REMOVE with its settings and userfields; PRODUCT_TO_KEEP keeps its own.
 
-    What Grocy would get wrong is refused before anything is changed, with what to change first:
-    products with different stock units, unit conversions of PRODUCT_TO_REMOVE that could change
-    those of PRODUCT_TO_KEEP, a barcode whose amount could change, a duplicate that has child
-    products or that a chore consumes, stock for a product set to have none of its own, and an
-    inactive product. When Grocy refuses the merge, nothing is changed either. --best-match does
-    not apply.
+    A merge that Grocy would get wrong is refused before anything is changed, with the change to
+    make first: products with different stock units, unit conversions of PRODUCT_TO_REMOVE that
+    could change those of PRODUCT_TO_KEEP, a barcode whose amount could change, a duplicate that has
+    child products or that a chore consumes, stock for a product set to have none of its own, and an
+    inactive product. When Grocy refuses the merge, nothing is changed either. --best-match does not
+    apply.
     """
 
     async def _inner() -> str:
@@ -2734,7 +2734,7 @@ def cmd_product_barcode_lookup(
 
     Grocy makes the request, to the plugin's source on the internet (Open Food Facts for
     OpenFoodFactsBarcodeLookupPlugin), and creates nothing. The reply gives the name and image
-    URL the plugin found, or says that it found nothing. The Open Food Facts plugin looks up
+    URL the plugin found, or reports that it found nothing. The Open Food Facts plugin looks up
     only the digits of a barcode and drops its other characters, and it also reports nothing
     found when its site answers with an error. The location and units in the reply are set by
     the plugin: the plugins Grocy ships take Grocy's presets for a new product, or else the
@@ -2862,8 +2862,8 @@ def cmd_chore_execute(
         help=(
             "Pass over the next date without marking the chore as done; --tracked-time is then"
             " the date it was due unless given; today's date there passes over all the dates "
-            "an overdue chore has missed. The reply says when it is due next, which stays the "
-            'same for an "adaptive" chore done less than twice. Whose turn is next follows '
+            "an overdue chore has missed. The reply gives the next due date, which stays the "
+            'same for an "adaptive" chore done less than twice. The next turn follows '
             "from --done-by, so give the user who was to do it. A chore without a schedule has"
             " none to skip, and Grocy takes the chore's product from stock for a skipped date "
             "too; to only move a date use chore_update."
@@ -2874,7 +2874,7 @@ def cmd_chore_execute(
 
     This records an execution and advances the next scheduled time from it. A chore that
     consumes a product takes it from stock; if too little is there, Grocy consumes nothing but
-    records the chore as done all the same, and the error says so.
+    records the chore as done all the same, and the error reports it.
     """
 
     async def _inner():
@@ -2892,9 +2892,9 @@ def cmd_chore_undo(
 ) -> None:
     """Undo the most recent execution of a chore, or the most recent skip.
 
-    Takes back the last recorded execution; the reply says when the chore is due then. Grocy
+    Takes back the last recorded execution; the reply gives the next due date. Grocy
     keeps the later date of a weekly chore that was done or skipped before that; set the old
-    one with chore_update. What the chore took from stock stays taken, and a next date that had
+    one with chore_update. Stock that the chore took stays taken, and a next date that had
     been moved with chore_update is not moved again.
     """
 
@@ -2939,7 +2939,7 @@ def cmd_chore_create(
         "no-assignment",
         "--assignment-type",
         help=(
-            'How Grocy chooses who is next among --assigned-to: "no-assignment" (nobody), '
+            'The way Grocy chooses who is next among --assigned-to: "no-assignment" (nobody), '
             '"in-alphabetical-order" (in turn, by name), "who-least-did-first" or "random". '
             "With one user, each of the last three is always that one."
         ),
@@ -2966,7 +2966,7 @@ def cmd_chore_create(
     product_amount: float | None = typer.Option(
         None,
         "--product-amount",
-        help="How much of --product it takes, in the product's stock unit.",
+        help="The amount of --product it takes, in the product's stock unit.",
     ),
 ) -> None:
     """Create a new chore in Grocy, optionally on a schedule.
@@ -3086,7 +3086,7 @@ def cmd_chore_update(
         None,
         "--product-amount",
         help=(
-            "How much of --product it takes, in the product's stock unit. Alone, it changes "
+            "The amount of --product it takes, in the product's stock unit. Alone, it changes "
             "the amount of the product the chore has."
         ),
     ),
@@ -3452,7 +3452,7 @@ def cmd_meal_plan_add(
         ),
     ),
     product_amount: float | None = typer.Option(
-        None, "--product-amount", help="How much of --product, in its stock unit."
+        None, "--product-amount", help="The amount of --product, in its stock unit."
     ),
 ) -> None:
     """Add an entry to the meal plan.
@@ -3605,9 +3605,9 @@ def cmd_meal_plan_summary(
         ),
     ),
 ) -> None:
-    """Summarise the meal plan over a date range, with recipe, product and section names.
+    """Summarize the meal plan over a date range, with recipe, product and section names.
 
-    Each entry also says whether it is done and for how many servings a recipe is planned.
+    Each entry also shows whether it is done and the planned servings of a recipe.
     """
     if _output_json:
 
@@ -3703,7 +3703,7 @@ def cmd_catalog_create(
         ...,
         help=(
             'JSON object of the new record\'s fields, e.g. \'{"name": "Spices"}\'. A '
-            "quantity_unit_conversions record says how many of one unit another is: with "
+            "quantity_unit_conversions record sets how many of one unit another is: with "
             '\'{"from_qu_id": 3, "to_qu_id": 2, "factor": 6}\' 1 of unit 3 is 6 of unit 2, for '
             'all products, or with a "product_id" for that one only.'
         ),
@@ -3892,7 +3892,7 @@ def cmd_battery_undo_cycle(
 def cmd_battery_create(
     name: str = typer.Argument(..., help="Battery name."),
     used_in: str = typer.Option(
-        "", "--used-in", help=("Optional text saying what the battery is used in.")
+        "", "--used-in", help=("Optional text naming the device that uses the battery.")
     ),
     charge_interval_days: int = typer.Option(
         0,
@@ -3915,7 +3915,7 @@ def cmd_battery_update(
     battery: str = typer.Argument(..., help="Battery name or numeric battery ID."),
     name: str | None = typer.Option(None, "--name", help="Optional new name."),
     used_in: str | None = typer.Option(
-        None, "--used-in", help=("Optional new text saying what the battery is used in.")
+        None, "--used-in", help=("Optional new text naming the device that uses the battery.")
     ),
     charge_interval_days: int | None = typer.Option(
         None,
@@ -3967,7 +3967,7 @@ def cmd_equipment_list(
         typer.Option(
             "--description-format",
             help=(
-                'How a whole description is shown: "markdown", "plain" or "html", Grocy\'s own '
+                'Format of a whole description: "markdown", "plain" or "html", Grocy\'s own '
                 "value; plain by default, Grocy's own value with --json."
             ),
         ),
@@ -4003,10 +4003,10 @@ def cmd_equipment_details(
         typer.Option(
             "--description-format",
             help=(
-                'How the description is shown: "markdown", "plain" or "html", Grocy\'s own value; '
+                'Format of the description: "markdown", "plain" or "html", Grocy\'s own value; '
                 "plain by default, Grocy's own value with --json. Markdown and plain text are "
-                "converted from Grocy's HTML as far as they can say it: underline, colours, font "
-                "sizes and alignment become plain text, an embedded video a link."
+                "converted from Grocy's HTML as far as they can express it: underline, colors, "
+                "font sizes and alignment become plain text, an embedded video a link."
             ),
         ),
     ] = None,
@@ -4037,7 +4037,7 @@ def cmd_equipment_create(
         typer.Option(
             "--description-format",
             help=(
-                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'Format of the given description: "markdown" (the default), "plain" (line breaks '
                 'kept) or "html", stored as it is. Grocy keeps HTML.'
             ),
         ),
@@ -4062,7 +4062,7 @@ def cmd_equipment_update(
         "-d",
         help=(
             "Optional new description. It replaces the whole description: to keep formatting "
-            'Markdown cannot say, read it with --description-format "html" and give it back as '
+            'Markdown cannot express, read it with --description-format "html" and give it back as '
             '"html".'
         ),
     ),
@@ -4071,7 +4071,7 @@ def cmd_equipment_update(
         typer.Option(
             "--description-format",
             help=(
-                'How the description is given: "markdown" (the default), "plain" (line breaks '
+                'Format of the given description: "markdown" (the default), "plain" (line breaks '
                 'kept) or "html", stored as it is. Grocy keeps HTML.'
             ),
         ),
@@ -4386,8 +4386,8 @@ def cmd_discover_candidates(
 
     Finds the exact names the other tools and commands take. Candidates are ranked by
     name: the exact name first, then names that start with the query, names with a word
-    that starts with it, names that hold it, and names spelt nearly like it; then items
-    that hold it in another field. Each candidate's "match" says which.
+    that starts with it, names that hold it, and names spelled nearly like it; then items
+    that hold it in another field. Each candidate's "match" names the kind of match.
     """
     if _output_json:
 
@@ -4458,7 +4458,7 @@ def cmd_system_info() -> None:
 
     Useful for verifying connectivity and checking compatibility. Grocy's times, as the
     other tools and commands give them, are in this time zone without an offset; the
-    local time says what now, today and yesterday are for this Grocy.
+    local time defines now, today and yesterday for this Grocy.
     """
     if _output_json:
 
@@ -4661,8 +4661,8 @@ def cmd_entity_update(
     'userfields' key is rejected: use entity_set_userfields for userfields. This reaches every
     record in Grocy without the checks of the other tools, so use the update command of the
     entity's own group where there is one, such as shopping_list_update for an item on a
-    shopping list, task_update, chore_update, product_update or recipe_update_ingredient. What
-    is left to this one are settings that those do not have. Changing qu_id_stock of a product
+    shopping list, task_update, chore_update, product_update or recipe_update_ingredient. Only
+    settings that those do not have are left to this one. Changing qu_id_stock of a product
     converts its amounts everywhere but in min_stock_amount.
     """
     parsed = _json_object(data, "data")
@@ -4720,7 +4720,7 @@ def cmd_entity_set_userfields(
     """Set userfield values on an existing Grocy entity object.
 
     This is for custom userfields only (the ones configured under Manage master data >
-    Userfields in Grocy), not regular entity fields — use entity_update for those.
+    Userfields in Grocy), not for regular entity fields: use entity_update for those.
     Userfield names are passed without any 'userfield_' prefix. Only the userfields
     given in DATA change.
     """
@@ -4752,8 +4752,8 @@ def cmd_workflow_match_products_preview(
     """Preview product matches for normalized external items.
 
     Use this when an LLM or another client has already converted a receipt,
-    chat message, or image into a normalized item list and you need Grocy
-    product IDs before applying stock changes.
+    chat message, or image into a normalized item list and Grocy product
+    IDs are needed before applying stock changes.
 
     An item is `matched` only by the exact barcode or name of one product. When
     its label is only a part of a name, or fits several products, it is
@@ -4872,8 +4872,8 @@ def cmd_workflow_stock_apply(
     Use this after the user confirms a batch (e.g. a stock check-in) instead of calling
     the single-product tools or commands one after another. Actions run in the order
     given. A failing action does not abort the others: each gets its own result with ok
-    true/false and a message or error, and applied_count/failed_count say exactly what
-    was applied.
+    true/false and a message or error, and applied_count and failed_count give
+    the totals.
     """
     parsed_actions = _json_array(actions, "actions")
     if _output_json:

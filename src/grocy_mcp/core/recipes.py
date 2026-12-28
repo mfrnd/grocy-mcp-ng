@@ -55,7 +55,7 @@ from grocy_mcp.exceptions import (
 _recipe_locks = new_registry()
 _copy_locks = new_registry()
 
-# What tells a copied ingredient from the recipe's others: the fields Grocy copies
+# The fields Grocy copies, which set a copied ingredient apart from the recipe's others
 _COPIED_FIELDS = (
     "product_id",
     "amount",
@@ -143,7 +143,7 @@ async def recipe_details(
             f"{units.get(made.get('qu_id_stock'), '')} to stock per serving consumed"
         )
     if is_truthy_value(r.get("not_check_shoppinglist")):
-        lines.append("  What is on a shopping list already does not count for it")
+        lines.append("  The items already on a shopping list do not count for it")
     if r.get("picture_file_name"):
         lines.append(f"  Picture: {r['picture_file_name']}")
     if included := await client.get_objects("recipes_nestings", f"recipe_id={recipe_id}"):
@@ -206,7 +206,7 @@ async def _resolved_positions(client: GrocyClient, recipe_id: int, recipe: dict)
     rows = await client.get_objects("recipes_pos_resolved", f"recipe_id={recipe_id}")
     positions = [row for row in rows if row.get("recipe_id") == recipe_id]
     if positions:
-        # the view does not say which ingredients are set not to be checked for stock
+        # the view does not show which ingredients are set not to be checked for stock
         unchecked = {
             row["id"]
             for row in await client.get_objects("recipes_pos", "not_check_stock_fulfillment=1")
@@ -241,7 +241,7 @@ def _shortfalls(positions: list[dict]) -> list[str]:
     Grocy's own verdict per ingredient decides, as it does for its consume and its shopping list.
     An ingredient that only needs one unit in stock is never deducted, so it has no amount; a
     shortfall that rounds to nothing is float noise in Grocy's exact comparison, not a shortfall.
-    One whose amount is unknown is short whatever Grocy says, which can be either.
+    One whose amount is unknown is short whatever Grocy answers, which can be either.
     """
     short = []
     for position in positions:
@@ -252,7 +252,7 @@ def _shortfalls(positions: list[dict]) -> list[str]:
         elif position.get("only_check_single_unit_in_stock"):
             short.append(f"{_name(position)} (not in stock)")
         elif (missing := tidy_amount(position.get("missing_amount"))) is None:
-            # Grocy says short without a usable amount: short all the same
+            # Grocy reports short without a usable amount: short all the same
             short.append(f"{_name(position)} (short)")
         elif missing:
             short.append(f"{_name(position)} (short {format_amount(missing)})")
@@ -280,8 +280,8 @@ async def _fulfillment_of_all(client: GrocyClient) -> str:
     """All recipes, those that can be made first, then the others, fewest missing first.
 
     Reads the ingredients of all recipes at once rather than `/recipes/fulfillment`, which Grocy
-    derives from the same rows: only the rows tell a real shortfall from float noise, so the list
-    says of each recipe what `recipe_fulfillment` says of it alone.
+    derives from the same rows: only the rows separate a real shortfall from float noise, so the
+    list agrees with `recipe_fulfillment` on each recipe.
     """
     recipes = await client.get_recipes()
     if not recipes:
@@ -352,7 +352,7 @@ async def recipe_consume(client: GrocyClient, recipe: str, allow_partial: bool =
 
     Grocy deducts the ingredients first and then books the product the recipe produces, and does
     not bring them back when that fails. A product it never books, inactive or without stock of
-    its own, is refused before anything is deducted; after any other failure the error says that
+    its own, is refused before anything is deducted; after any other failure the error reports that
     the ingredients are gone, so that nobody consumes the recipe a second time.
     """
     recipe_id = await resolve_recipe(client, recipe)
@@ -476,7 +476,7 @@ async def recipe_add_to_shopping_list_preview_data(
     or in the recipe and a nested one, is ordered once for both. Grocy's own "put missing
     products on shopping list" checks each row alone and puts new lines on list 1 only. A recipe
     set in Grocy not to check against the shopping list orders its whole shortfall, whatever the
-    lists hold, as Grocy does, so each run adds it again; a warning says so. Ingredients set not
+    lists hold, as Grocy does, so each run adds it again; a warning reports it. Ingredients set not
     to be checked for stock are left out, and one that only needs some in stock is ordered only
     when none is left.
 
@@ -595,8 +595,8 @@ async def recipe_create(
 
     Ingredients are dicts with 'product_id' and 'amount' keys; the description is given in
     `description_format`. Grocy sets the desired servings of a new recipe to `base_servings`.
-    An ingredient Grocy refuses does not keep the others out; the error names it and says that
-    the recipe exists.
+    An ingredient Grocy refuses does not keep the others out; the error names it and confirms
+    that the recipe exists.
     """
     name = require_name(name)
     recipe_data: dict = {"name": name, **_servings_fields(base_servings=base_servings)}
@@ -620,8 +620,9 @@ async def _add_ingredients(
     """Add the ingredients of a recipe just created.
 
     Raises:
-        GrocyValidationError: An ingredient is missing. The message says that the recipe exists
-            and which ingredients Grocy refused, which it may have added and which were not tried.
+        GrocyValidationError: An ingredient is missing. The message confirms that the recipe
+            exists and lists the ingredients Grocy refused, those it may have added and those not
+            tried.
     """
     added = 0
     refused: list[str] = []
@@ -719,8 +720,8 @@ async def recipe_copy(client: GrocyClient, recipe: str, name: str | None = None)
     Raises:
         GrocyValidationError: The name is blank, or the copy exists but could not be renamed or
             completed; the message then gives its ID.
-        GrocyError: Grocy's copy failed. It has no transaction, so the message says when a new
-            recipe is there all the same, or that this could not be checked.
+        GrocyError: Grocy's copy failed. It has no transaction, so the message reports a new
+            recipe that is there all the same, or that this could not be checked.
     """
     if name is not None:
         name = unicodedata.normalize("NFC", " ".join(name.split()))
@@ -776,7 +777,7 @@ async def recipe_copy(client: GrocyClient, recipe: str, name: str | None = None)
 
 
 async def _copy_recipe(client: GrocyClient, recipe_id: int) -> int:
-    """Have Grocy copy a recipe, and after an error say whether a new recipe is there.
+    """Copy a recipe in Grocy, and report after an error whether a new recipe is there.
 
     Grocy inserts the recipe, its ingredients and its nested recipes one after another, so a
     failure can leave a copy without the later ones. The lock keeps an overlapping copy from
@@ -825,7 +826,7 @@ async def _round_up(client: GrocyClient, copy_id: int, originals: list[dict]) ->
         await client.update_object("recipes_pos", match["id"], {"round_up": 1})
 
 
-# What `recipe_update` and `recipe_update_ingredient` can empty, with Grocy's name of the field
+# The fields `recipe_update` and `recipe_update_ingredient` can empty, with Grocy's name of each
 _CLEARABLE = {
     "description": "description",
     "product": "product_id",
