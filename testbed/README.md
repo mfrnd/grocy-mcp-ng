@@ -1,13 +1,14 @@
 # Testbed
 
-The `testbed/` layer validates real Grocy workflows end to end against a disposable demo Grocy instance.
+The `testbed/` layer validates real Grocy workflows end to end against a disposable demo Grocy
+instance.
 
 It covers both intended integration paths:
 
 - MCP for chat-native LLM clients
 - CLI JSON mode for agent systems such as OpenClaw
 
-## What it does
+## Features
 
 - starts a disposable Grocy instance with Docker Compose
 - seeds a deterministic demo household from `testbed/seed/demo_profile.json`
@@ -15,7 +16,8 @@ It covers both intended integration paths:
   directly, through Grocy's own API key check, without external secrets
 - runs fixture-driven scenarios in PR mode
 - lets the integration tests run the core functions against that Grocy
-- supports provider-backed runs, started by hand, for OpenAI, Anthropic, and OpenAI-compatible endpoints
+- supports provider-backed runs, started by hand, for OpenAI, Anthropic, and OpenAI-compatible
+  endpoints
 
 ## Quick start
 
@@ -39,7 +41,8 @@ Run the [integration tests](#integration-tests), once either of the first two co
 uv run --locked pytest tests/test_integration.py -m live -v
 ```
 
-Run the provider-backed `nightly` suite by hand once provider credentials are configured (no workflow runs it on a schedule):
+Run the provider-backed `nightly` suite by hand once provider credentials are configured (no
+workflow runs it on a schedule):
 
 ```bash
 export OPENAI_API_KEY=...
@@ -98,7 +101,7 @@ Provider-backed runs:
 - `prompts/`
   Provider-neutral extraction prompts
 
-## How it works
+## Design
 
 **The boundary it tests.** External models do the receipt parsing, pantry interpretation and
 recipe extraction; grocy-mcp-ng does the matching, preview/apply and the changes to Grocy. The
@@ -132,7 +135,7 @@ style as receipt-to-stock.
 ## Integration tests
 
 `tests/test_integration.py` calls the core functions directly, without the CLI or MCP, and checks
-what Grocy then holds. The tests are for behaviour of Grocy itself that a tool relies on or warns
+what Grocy then holds. The tests are for behavior of Grocy itself that a tool relies on or warns
 about, such as what the undo of a transfer leaves. Their marker `live` keeps them out of a normal
 `pytest` run. They share one Grocy, so they run one after another, without `-n`. The gate runs them
 after the `pr` suite, on the same Grocy.
@@ -151,5 +154,6 @@ before it has changed anything.
   not manage. The seeding, the CLI, the MCP server and the state assertions all use the key
   against Grocy directly.
 - PR mode is deterministic only.
-- The `nightly` and `release` suites, run by hand, add provider-backed extraction runs on top of the same seeded Grocy state and scenario manifests.
+- The `nightly` and `release` suites, run by hand, add provider-backed extraction runs on top of the
+  same seeded Grocy state and scenario manifests.
 

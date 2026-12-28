@@ -1,9 +1,9 @@
 # Compatibility and versions
 
-What callers of grocy-mcp-ng rely on and when it may break, how its version number moves, and
-which Python and Grocy versions it runs with.
+The parts of grocy-mcp-ng that callers rely on, the changes that may break them, the version number,
+and the supported versions of Python and Grocy.
 
-## What can break
+## Possible breaking changes
 
 These are what agents, scripts and configurations rely on:
 
@@ -29,7 +29,7 @@ raises the minor version (`0.3.0` to `0.4.0`); everything else raises the patch 
 ## Supported versions
 
 - **Python** `3.12` to `3.15`. The tests run on all four; the container image runs `3.15`.
-- **Grocy** `v4.4.1` or newer, with an API key. A tool that needs a newer Grocy says so in its
+- **Grocy** `v4.4.1` or newer, with an API key. A tool that needs a newer Grocy names it in its
   description and, on an older one, fails with the version it needs.
 
 The gate runs the end-to-end testbed on both ends of the Grocy range: the newest release, which

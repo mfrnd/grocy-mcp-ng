@@ -1,13 +1,13 @@
 # Deletes the GitHub Actions cache entries of a pull request when it is closed. Its runs write them
 # under its merge ref, which no other ref reads, so they are of no use from then on, but would count
-# towards the repository's cache limit until GitHub removes them.
+# toward the repository's cache limit until GitHub removes them.
 #
 # **Nothing else is deleted here**: GitHub itself removes an entry that was not accessed for 7 days,
 # and past the limit the entries accessed longest ago. That covers the image layers that a build of
 # main replaced, and the entries of a pull request from a fork, or of one that Dependabot closes,
 # whose run gets a token that may not delete them and is skipped.
 #
-# **Why that is enough for the Docker layer cache** (`type=gha`): a build that writes the cache
+# **That is enough for the Docker layer cache** (`type=gha`), since a build that writes the cache
 # looks up every layer its new index lists, and GitHub counts a lookup as an access. So the layers
 # in use stay recent, and only the replaced ones age. A layer that is gone all the same is built
 # again: BuildKit checks that a cached layer exists before it uses it or lists it again.

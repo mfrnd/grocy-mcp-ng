@@ -1,11 +1,12 @@
 # Usage examples
 
-What an agent does with the MCP tools, and what the same looks like on the command line. Both
+Everyday tasks as an agent does them with the MCP tools, and the same on the command line. Both
 interfaces call the same code, so every flow here works either way.
 
 ## Tool chains for an agent
 
-These are practical multi-step flows an AI agent can perform by chaining grocy-mcp-ng's tools together.
+These are practical multi-step flows an AI agent can perform by chaining grocy-mcp-ng's tools
+together.
 
 Names are exact, ignoring case and spacing, or numeric IDs. A name that matches nothing exactly
 is refused with the closest candidates and their IDs, and nothing is done; a flow that starts
@@ -13,81 +14,80 @@ from a loose name first looks it up with `discover_candidates` or `stock_search`
 
 ### "What can I cook tonight?"
 
-1. `recipe_fulfillment()` — all recipes, those that can be made from stock first
-2. `recipe_fulfillment("Spaghetti Bolognese")` — for one that cannot be made, what is missing
-3. If it can be made: `recipe_consume("Spaghetti Bolognese")` — deduct ingredients for the desired
+1. `recipe_fulfillment()`: all recipes, those that can be made from stock first
+2. `recipe_fulfillment("Spaghetti Bolognese")`: for one that cannot be made, what is missing
+3. If it can be made, `recipe_consume("Spaghetti Bolognese")`: deduct ingredients for the desired
    servings set in the recipe, which `recipe_update("Spaghetti Bolognese", desired_servings=2)`
    changes; with an ingredient short it consumes nothing and lists the shortfall, unless
    `allow_partial` is set. If the meal was planned, `meal_plan_update(entry_id, done=True)` ticks
    it off, so that its ingredients are not put on the shopping list again
-4. If not: `recipe_add_to_shopping_list_preview("Spaghetti Bolognese")` — see what is missing
+4. If not, `recipe_add_to_shopping_list_preview("Spaghetti Bolognese")`: see what is missing
    beyond stock and the shopping lists, then `recipe_add_to_shopping_list("Spaghetti Bolognese",
-   list_id=2)` — put it on shopping list 2
+   list_id=2)`: put it on shopping list 2
 
 ### "Shop for next week's meals"
 
-1. `meal_plan_summary(start_date, end_date)` — see the planned meals
-2. `workflow_meal_plan_shopping_preview(start_date, end_date)` — what the meals need beyond stock
+1. `meal_plan_summary(start_date, end_date)`: see the planned meals
+2. `workflow_meal_plan_shopping_preview(start_date, end_date)`: what the meals need beyond stock
    and the shopping lists, added up per product; nothing is written
 3. Show the actions; drop any the user does not want
-4. `workflow_meal_plan_shopping_apply(actions)` — write exactly those; a second preview finds
+4. `workflow_meal_plan_shopping_apply(actions)`: write exactly those; a second preview finds
    nothing more to add
 
 ### "Restock after a grocery run"
 
-1. `shopping_list_view` — see what was on the list; "(done)" marks what is ticked off, which
+1. `shopping_list_view`: see what was on the list; "(done)" marks what is ticked off, which
    `shopping_list_update(item_id, {"done": 1})` does while shopping
-2. For each purchased item: `stock_add("Milk", 2)` — add to stock
-3. `shopping_list_remove(item_id)` — clear purchased items from the list, or
-   `shopping_list_clear(done_only=True)` — all that are ticked off at once
+2. For each purchased item, `stock_add("Milk", 2)`: add to stock
+3. `shopping_list_remove(item_id)`: clear purchased items from the list, or
+   `shopping_list_clear(done_only=True)`: all that are ticked off at once
 
 ### "Weekly kitchen check"
 
-1. `stock_expiring` — find expiring or below-minimum products
-2. `chore_overdue` — find overdue household chores
-3. `shopping_list_add_below_min_stock` — auto-add understocked products to shopping list
-4. For each overdue chore: `chore_execute("Vacuum living room")` — mark as done; one done
+1. `stock_expiring`: find expiring or below-minimum products
+2. `chore_overdue`: find overdue household chores
+3. `shopping_list_add_below_min_stock`: auto-add understocked products to shopping list
+4. For each overdue chore, `chore_execute("Vacuum living room")`: mark as done; one done
    earlier gets `tracked_time`, e.g. `"2026-12-19"`, so its next date counts from then
 
 ### "Correct a wrong entry or booking"
 
-1. `stock_entries("Beef")` — list the product's entries with their `entry_id`
-2. `stock_edit_entry(entry_id, price=..., best_before_date=...)` — fix one entry
-3. Or `stock_journal("Beef")` — find the booking, then `stock_undo(booking_id)`; with
+1. `stock_entries("Beef")`: list the product's entries with their `entry_id`
+2. `stock_edit_entry(entry_id, price=..., best_before_date=...)`: fix one entry
+3. Or `stock_journal("Beef")`: find the booking, then `stock_undo(booking_id)`; with
    `whole_transaction=True` it undoes all bookings of one transaction, such as a consumed recipe,
    which the journal marks as belonging together
 
 Entry IDs are **not stable**: any booking (transfer, consume, open, inventory, undo, or another
 edit) can replace or split entries, and undoing a consume brings the unit back as a *new* entry.
 Undoing the transfer of a whole entry brings it back at the product's default location instead of
-where it was; the reply of `stock_undo` says what there should be where, next to the entries as they
-are.
-List the entries again right before every edit instead of reusing an ID. The edit tool reads the
-entry itself and refuses to write (nothing is written) if it changes *while the edit is in
+where it was; the reply of `stock_undo` gives the right amount for each place, next to the entries
+as they are. List the entries again right before every edit instead of reusing an ID. The edit tool
+reads the entry itself and refuses to write (nothing is written) if it changes *while the edit is in
 progress*; it cannot know what the listing showed earlier, so an entry that kept its ID but changed
 since that listing would receive a correction based on the old view. Both tools rewrite history, so
 confirm with the user first.
 
 ### "Move the pack that is due first"
 
-1. `stock_entries("Beef")` — the entries with their `entry_id`, location and best-before date
-2. `stock_transfer("Beef", 1, "Fridge", entry_id=24)` — move from that entry only; its
+1. `stock_entries("Beef")`: the entries with their `entry_id`, location and best-before date
+2. `stock_transfer("Beef", 1, "Fridge", entry_id=24)`: move from that entry only; its
    location is the source
 
 ### "Add a new recipe from a description"
 
-1. `stock_search("flour")` — find product IDs for ingredients
-2. `recipe_create("Banana Bread", "Easy banana bread", '[{"product_id": 3, "amount": 2}, ...]')`
-   — create the recipe
-3. `recipe_fulfillment("Banana Bread")` — check whether it can be made right away
+1. `stock_search("flour")`: find product IDs for ingredients
+2. `recipe_create("Banana Bread", "Easy banana bread", '[{"product_id": 3, "amount": 2}, ...]')`:
+   create the recipe
+3. `recipe_fulfillment("Banana Bread")`: check whether it can be made right away
 
 ### "Read records that have no tool of their own"
 
-1. `discover_fields("product_barcodes")` — the fields its records have
-2. `entity_list("product_barcodes", query=["product_id=12"])` — only the product's barcodes;
+1. `discover_fields("product_barcodes")`: the fields its records have
+2. `entity_list("product_barcodes", query=["product_id=12"])`: only the product's barcodes;
    further conditions narrow it down, `order`, `limit` and `offset` page through a long table such
    as `stock_log`
-3. `entity_details("product_barcodes", 3)` — one record with all its fields and userfields
+3. `entity_details("product_barcodes", 3)`: one record with all its fields and userfields
 
 A condition is `field<op>value`, as Grocy's API takes it: `=`, `!=`, `<`, `>`, `<=`, `>=`, `~`
 (contains), `!~` (does not contain) and `§` (regular expression). `!=`, `!~`, `<`, `>`, `<=` and
@@ -98,42 +98,42 @@ entity does not have or one named after a word of SQL, such as `group`.
 
 ### "Add a product from a scanned barcode"
 
-1. `stock_barcode("4006381333931")` — check whether Grocy knows the barcode already
-2. If not: `product_barcode_lookup("4006381333931")` — ask Grocy's barcode lookup plugin, such
+1. `stock_barcode("4006381333931")`: check whether Grocy knows the barcode already
+2. If not, `product_barcode_lookup("4006381333931")`: ask Grocy's barcode lookup plugin, such
    as the Open Food Facts one; Grocy makes the request to the internet and creates nothing
 3. Settle the name with the user: names from public databases can be poor or in another
    language. The plugin sets the location and units in the reply; the plugins Grocy ships take
    Grocy's presets for a new product, or else the first location and unit, not data of the item
-4. `product_create("Pencil, HB", "Piece", "Office")` — create the product
-5. `product_add_barcode("Pencil, HB", "4006381333931")` — add the barcode to it
+4. `product_create("Pencil, HB", "Piece", "Office")`: create the product
+5. `product_add_barcode("Pencil, HB", "4006381333931")`: add the barcode to it
 
 The lookup needs a plugin set as `STOCK_BARCODE_LOOKUP_PLUGIN` in Grocy's `config.php`, and a key
 whose user may edit master data.
 
 ### "This product comes in packs of 6"
 
-1. `catalog_list("quantity_units")` — the IDs of the units, here 2 for "Piece" and 3 for "Pack"
+1. `catalog_list("quantity_units")`: the IDs of the units, here 2 for "Piece" and 3 for "Pack"
 2. `catalog_create("quantity_unit_conversions", {"from_qu_id": 3, "to_qu_id": 2, "factor": 6,
-   "product_id": 12})` — 1 pack is 6 pieces, for this product only
-3. `product_update("Eggs", purchase_unit="Pack")` — refused without step 2, as Grocy would count a
+   "product_id": 12})`: 1 pack is 6 pieces, for this product only
+3. `product_update("Eggs", purchase_unit="Pack")`: refused without step 2, as Grocy would count a
    pack as one piece
-4. `product_add_barcode("Eggs", "4006381333931", amount=1, unit="Pack")` — the barcode on the pack
+4. `product_add_barcode("Eggs", "4006381333931", amount=1, unit="Pack")`: the barcode on the pack
 
 ### "Give this recipe a picture"
 
-1. `file_upload("recipepictures", "banana-bread.jpg", ...)` — store the file
-2. `recipe_update("Banana Bread", picture_file_name="banana-bread.jpg")` — show it with the recipe
+1. `file_upload("recipepictures", "banana-bread.jpg", ...)`: store the file
+2. `recipe_update("Banana Bread", picture_file_name="banana-bread.jpg")`: show it with the recipe
 
 ### "These two products are the same"
 
 1. Ask the user which product to keep; printed Grocycode labels of the other one and of its stock
    entries stop working
-2. `product_merge_preview("Flour", "Flour 500g")` — what a merge would move to "Flour", and which
+2. `product_merge_preview("Flour", "Flour 500g")`: what a merge would move to "Flour", and which
    settings and userfields of "Flour 500g" it would delete; nothing is changed
 3. When it is refused, show the user what it asks to change first, such as the stock unit or the
    unit conversions of the duplicate, make the change and ask for the preview again
 4. Show the preview to the user and ask whether to merge
-5. `product_merge("Flour", "Flour 500g")` — merge the second into the first; this cannot be undone
+5. `product_merge("Flour", "Flour 500g")`: merge the second into the first; this cannot be undone
 
 Flows that start from a receipt or a photo are in [Workflows](./workflows.md).
 
@@ -142,11 +142,10 @@ Flows that start from a receipt or a photo are in [Workflows](./workflows.md).
 Grocy keeps every time as the wall-clock time where it runs, without a time zone, and takes a
 time only in that form. The tools follow it:
 
-- **Times returned** are Grocy's local time as Grocy writes them (`2026-12-20 18:00:00`), and
-  dates are calendar days (`2026-12-20`). `system_info` (`grocy system info`) names Grocy's
-  time zone and its current local time, which says what now, today and yesterday are for that
-  Grocy. The one exception is `generated_at` in the calendar summary: the time of this server,
-  in UTC and with its offset.
+- **Times returned** are Grocy's local time as Grocy writes them (`2026-12-20 18:00:00`), and dates
+  are calendar days (`2026-12-20`). `system_info` (`grocy system info`) names Grocy's time zone and
+  its current local time, which defines now, today and yesterday for that Grocy. The one exception
+  is `generated_at` in the calendar summary: the time of this server, in UTC and with its offset.
 - **Times given** (`tracked_time` of `battery_charge`, `--tracked-time` of `grocy battery
   charge`) are a date and time with a space or a `T`, with or without seconds. Without an
   offset the time is Grocy's local time; with `Z` or an offset such as `+01:00` it is converted
@@ -164,8 +163,8 @@ Grocy keeps the descriptions of products, recipes and equipment as HTML from its
 recipe and equipment tools show and take them, and `product_details` shows them, in one of three
 formats, chosen with `description_format` (`--description-format` in the CLI):
 
-- **`markdown`**: converted from Grocy's HTML and back, as far as Markdown can say it. Bold,
-  lists, links, pictures and tables stay; underline, colours, font sizes and alignment become
+- **`markdown`**: converted from Grocy's HTML and back, as far as Markdown can express it. Bold,
+  lists, links, pictures and tables stay; underline, colors, font sizes and alignment become
   plain text, and an embedded video becomes a link. HTML written into Markdown passes through.
 - **`plain`**: plain text. A description given is escaped, and its blank lines and line breaks
   become paragraphs and line breaks.
@@ -173,10 +172,10 @@ formats, chosen with `description_format` (`--description-format` in the CLI):
 
 The MCP tools read and write Markdown by default. The CLI shows plain text and `--json` Grocy's
 HTML, and both take Markdown. An update replaces the whole description: to keep formatting that
-Markdown cannot say, the description is read as `html` and given back as `html`. A description
-stored without any HTML tag, as written through Grocy's API, is shown as it is stored. One
-whose HTML is nested several hundred levels deep or malformed cannot be shown as Markdown: the
-error says so and names the other two formats.
+Markdown cannot express, the description is read as `html` and given back as `html`. A description
+stored without any HTML tag, as written through Grocy's API, is shown as it is stored. One whose
+HTML is nested several hundred levels deep or malformed cannot be shown as Markdown: the error
+reports it and names the other two formats.
 
 Lists show the start of each description as one line of plain text, at most `description_length`
 characters (`--description-length` in the CLI, 100 by default); 0 leaves them out. Markdown or HTML
@@ -235,7 +234,7 @@ grocy entity ...
 
 `--url` and `--api-key` override the configured Grocy for one call. `--best-match` takes, for a name
 that matches nothing exactly, the one candidate that holds it as whole words or is it with a typo,
-instead of refusing it, and says which on stderr:
+instead of refusing it, and names it on stderr:
 
 ```bash
 grocy --best-match stock consume tomatos 2

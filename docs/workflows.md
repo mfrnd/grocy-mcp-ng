@@ -5,11 +5,11 @@ outside Grocy, such as a receipt, a photo or a chat message, and one starts from
 plan. They are built so that nothing is written before a person or an agent has confirmed what
 will be written.
 
-The JSON contracts below are a stable surface: [Compatibility and versions](./compatibility.md) treats a change to them
-as compatibility-sensitive, and a change that adds a contract updates this page in the same pull
-request.
+The JSON contracts below are a stable surface: [Compatibility and versions](./compatibility.md)
+treats a change to them as compatibility-sensitive, and a change that adds a contract updates this
+page in the same pull request.
 
-## What this project does and what stays outside
+## Scope of this project
 
 grocy-mcp-ng intentionally stays on the Grocy side of the boundary.
 
@@ -66,7 +66,7 @@ Returned by the product-match and stock-intake previews.
 - `matched_product_id` and `matched_product_name` are present only for `matched`.
 - `candidates` holds every plausible product from the matching stage that decided.
 - `suggested_amount` is the input item's `quantity`, as it was counted there: when that is not the
-  product's stock unit, such as cartons of a product kept in litres, convert it before the apply.
+  product's stock unit, such as cartons of a product kept in liters, convert it before the apply.
 
 ### Confirmed apply item
 
@@ -140,7 +140,7 @@ need, at their servings, nets it once against stock and every shopping list, and
   the apply refuses the action.
 - Amounts are in the product's stock unit; `qu_id` is the unit the new line shows, the product's
   purchase unit, as Grocy writes it.
-- `products` says how each product's amount came about. `in_stock` is Grocy's own figure, a parent
+- `products` explains the amount of each product. `in_stock` is Grocy's own figure, a parent
   product's with its child products' stock; `held_back` is what the meals before the window need of
   the product; `available` is the stock the window's meals can count on once the meals before it
   have theirs, and for a parent product once its children's needs have theirs. `warnings` names
@@ -150,14 +150,14 @@ need, at their servings, nets it once against stock and every shopping list, and
   for the parent as it is.
 - `not_counted` holds, as `{"recipe_id": 9, "recipe_name": "Stew", "products": ["Beef"]}`, the
   ingredients Grocy has no usable amount for, as the recipe has no `base_servings` or
-  `desired_servings` above 0, or a nested one no `base_servings` above 0. They are not ordered,
-  and a warning says so; a product that another meal needs too is ordered for that meal only.
+  `desired_servings` above 0, or a nested one no `base_servings` above 0. They are not ordered, and
+  a warning reports it; a product that another meal needs too is ordered for that meal only.
 - `workflow_meal_plan_shopping_apply` takes the actions, all or some, and writes exactly
   those; nothing is worked out again. It refuses an action whose line changed since the preview:
   a raised line must still be open and hold `previous_amount`, and an added product must still
   have no open line on its list.
 
-What counts: the meals from the first day, never before today, to the last that are not marked
+The preview counts the meals from the first day, never before today, to the last that are not marked
 done, nested recipes and planned products included. Stock and list lines that the meals planned
 before the window will use are held back. Ingredients set not to be checked for stock are left
 out; one that only needs some in stock is ordered, in its recipe amount, only when nothing is
@@ -181,7 +181,7 @@ of the window;
 `workflow_meal_plan_shopping_apply` writes its actions, all or some, and
 `recipe_add_to_shopping_list` does both in one step. A recipe set in Grocy not to check against
 the shopping list orders its whole shortfall, whatever the lists hold, as Grocy does: each run
-adds it again, and a warning says so.
+adds it again, and a warning reports it.
 
 ### Matching policy
 
@@ -210,9 +210,9 @@ action on one fails and changes nothing, and so does an `inventory` with an `ope
 `workflow_meal_plan_shopping_apply` apply their items in the order given and stop at the first one
 that fails. If that is the first item, its error is returned as it is and nothing was applied.
 Otherwise the error names the item it stopped at, by its position in the list counted from 0, the
-items already applied, which must not be sent again, and the items not attempted. An error that says
-the action may still have been carried out keeps saying so; that item's state is checked in Grocy
-before it is sent again.
+items already applied, which must not be sent again, and the items not attempted. An error that
+reports that the action may still have been carried out keeps reporting it; that item's state is
+checked in Grocy before it is sent again.
 
 | MCP tool | CLI command |
 | --- | --- |
