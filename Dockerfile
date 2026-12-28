@@ -64,7 +64,7 @@ COPY --from=build /opt/venv /opt/venv
 USER 10001
 WORKDIR /home/grocy
 
-# GROCY_URL and GROCY_API_KEY are read from the environment (see the README).
+# GROCY_URL and GROCY_API_KEY are read from the environment (see docs/configuration.md).
 EXPOSE 8000
 ENTRYPOINT ["grocy-mcp"]
 CMD ["--transport", "streamable-http", "--auth", "passthrough", "--host", "0.0.0.0", "--port", "8000", "--path", "/mcp"]

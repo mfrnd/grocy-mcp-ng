@@ -15,6 +15,9 @@ exactly that tree. Change a dependency in `pyproject.toml` and run
 `uv run --frozen --only-group ci uv lock` in the same commit: it updates `uv.lock` with the uv the
 lock pins, as CI runs it; another uv may rewrite the lock's format besides the change.
 
+`uv tool install git+https://github.com/mfrnd/grocy-mcp-ng` installs the current `main` without a
+clone, to use a change before its release. `@<ref>` appended to the URL pins a commit or a tag.
+
 ## Running checks
 
 Before submitting a PR, make sure everything passes. The `gate` workflow runs these, plus the

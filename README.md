@@ -6,11 +6,9 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 An MCP server and a command-line tool for [Grocy](https://grocy.info/), the self-hosted household
-and pantry manager.
-
-With it, an AI agent such as Claude, or a person at a terminal, can ask what is in stock, book a
-purchase, plan from recipes, tick off chores and keep shopping lists, by product and recipe names
-rather than by Grocy's numeric IDs.
+and pantry manager. An AI agent such as Claude, or a person at a terminal, can check the stock, book
+a purchase, plan from recipes, tick off chores and keep shopping lists, by name rather than by
+Grocy's numeric IDs.
 
 ```text
 "What can I cook tonight?"      ->  recipes, checked against the stock
@@ -18,32 +16,19 @@ rather than by Grocy's numeric IDs.
 "What expires this week?"       ->  expiring and understocked products
 ```
 
-## What it covers
+## Features
 
-- **Stock**: overview, search, add, consume, transfer, inventory, expiring products, corrections
-  to entries and bookings, and merging duplicate products
-- **Shopping lists**: view, add, tick off, remove, and fill from what is below its minimum
-- **Products**: create, change, barcodes, units, and retiring what is no longer bought
-- **Recipes and meal plans**: list, create, change, copy, check against the stock, consume, add what
-  is missing to a shopping list
-- **Chores, tasks, batteries, equipment**: what is due, marking it done, and changing it
-- **Workflows**: preview, confirm, apply, for flows that start from a receipt, a photo or a chat
-  message ([Workflows](./docs/workflows.md))
+- **Stock**: overview, purchases, consumption, transfers, inventory, corrections and expiring
+  products
+- **Shopping lists**: add, tick off, remove, and fill up to the minimum stock
+- **Products**: create, change, merge duplicates, barcodes and units
+- **Recipes and meal plans**: create, change, check against the stock, consume and shop for them
+- **Chores, tasks, batteries and equipment**: due dates, completion and changes
+- **[Workflows](./docs/workflows.md)**: preview, confirm and apply a receipt, a photo or a message
 - **Everything else in Grocy**: generic access to its entities, userfields, files, calendar and
-  print actions
+  printing
 
-All of it is available twice, from one implementation: as about 120 MCP tools, and as the `grocy`
-command with a `--json` mode for scripts. Each tool has a command of the same name and parameters:
-`stock_add` is `grocy stock add`, `shopping_list_view` is `grocy shopping-list view`. A file is a
-path on the command line, and an option given several times is the singular of the tool's list
-(`--field` for `fields`).
-
-## Requirements
-
-- A Grocy instance, `v4.4.1` or newer, and an API key for it (in Grocy under Settings, Manage API
-  keys)
-- Python `3.12` to `3.15` with [uv](https://docs.astral.sh/uv/) or pip, or Docker for the
-  [container image](#run-as-a-container)
+All of it is available as about 120 MCP tools and as the `grocy` command, with `--json` for scripts.
 
 ## Install
 
@@ -51,56 +36,32 @@ path on the command line, and an option given several times is the singular of t
 uv tool install grocy-mcp-ng
 ```
 
-This installs both commands, `grocy-mcp` (the MCP server) and `grocy` (the CLI).
-`pip install grocy-mcp-ng` does the same. To run the server without installing it:
+With [uv](https://docs.astral.sh/uv/), this installs the MCP server `grocy-mcp` and the command-line
+tool `grocy`, as does `pip install grocy-mcp-ng`. Both need Python `3.12` to `3.15`, and Grocy
+`v4.4.1` or newer. `uvx --from grocy-mcp-ng grocy-mcp` runs the server without an installation, and
+there is also a [container image](#run-as-a-container).
 
-```bash
-uvx --from grocy-mcp-ng grocy-mcp --transport stdio
-```
-
-The package is named `grocy-mcp-ng` because `grocy-mcp` on PyPI is the original project's, without
-this fork's changes. Both install the same commands and the same `grocy_mcp` module, so only one of
-them can be installed in one environment. What is not released yet installs from the repository,
-`uv tool install git+https://github.com/mfrnd/grocy-mcp-ng`, and `@<ref>` appended to the URL pins
-a commit or a tag.
+The original project's package `grocy-mcp` installs the same commands, so an environment can hold
+only one of the two.
 
 ## Configure
 
-Both commands need the address of the Grocy instance and an API key. Environment variables:
+Both commands need the base address of Grocy and an API key, which Grocy creates under Settings,
+Manage API keys:
 
 ```bash
 export GROCY_URL="https://grocy.example.com"
 export GROCY_API_KEY="grocy-api-key-here"
 ```
 
-In PowerShell, `$env:GROCY_URL = "..."` and `$env:GROCY_API_KEY = "..."`. `GROCY_URL` is the base
-address of Grocy, not of its API. Instead of `GROCY_API_KEY`, `GROCY_API_KEY_FILE` can name a file
-that holds only the key; setting both is refused.
-
-Or a config file:
-
-```toml
-[grocy]
-url = "https://grocy.example.com"
-api_key = "grocy-api-key-here"
-```
-
-| Platform | Path |
-| --- | --- |
-| Linux | `~/.config/grocy-mcp/config.toml` |
-| macOS | `~/Library/Application Support/grocy-mcp/config.toml` |
-| Windows | `grocy-mcp\config.toml` in the user's config directory, as `platformdirs` gives it |
-
-Command-line arguments take precedence over environment variables, and those over the config file.
-The URL is `--url` on `grocy` and `--grocy-url` on `grocy-mcp`, whose `--host`, `--port` and
-`--path` are the server's own address. Only `grocy` takes `--api-key`: other users of a machine can
-often see the arguments of a running process, and the server keeps running. A URL that holds a
-password belongs in `GROCY_URL` or the config file for the same reason.
+In PowerShell, `$env:GROCY_URL = "https://grocy.example.com"` sets a variable.
+[Configuration](./docs/configuration.md) covers the alternatives: a config file, a file that holds
+only the key, and command-line arguments.
 
 ## Use with an MCP client
 
-For a client that starts the server itself, such as Claude Desktop or Claude Code, add it to the
-client's MCP configuration:
+A client that starts the server itself, such as Claude Desktop or Claude Code, needs this entry in
+its MCP configuration:
 
 ```json
 {
@@ -116,75 +77,35 @@ client's MCP configuration:
 }
 ```
 
-Over stdio, the process belongs to whoever starts it, so its key is that caller's own. The server
-checks it against Grocy before it answers, and exits with one line on stderr if Grocy refuses it.
-This suits a local client or agent harness that holds its own key; the HTTP transport suits
-remote clients.
+`GROCY_API_KEY_FILE` names a file that holds only the key. `GROCY_API_KEY` can hold the key itself
+instead; setting both is refused.
 
-For a client that connects over the network, run the server with the HTTP transport and an
-`--auth` mode, which the HTTP transport requires:
+For clients that connect over the network, the server runs over HTTP:
 
 ```bash
 grocy-mcp --grocy-url https://grocy.example.com --transport streamable-http --auth passthrough
 ```
 
-It listens on `http://127.0.0.1:8000/mcp`; `--host`, `--port` and `--path` change that.
+It listens on `http://127.0.0.1:8000/mcp`, which only the same machine can reach. `--host 0.0.0.0`
+opens the port to other machines.
 
-| `--auth` | Who reaches Grocy | Key held by the server |
-| --- | --- | --- |
-| `passthrough` | each caller, with its own Grocy API key sent as `Authorization: Bearer <key>` on every request | none; a key in `GROCY_API_KEY`, `GROCY_API_KEY_FILE` or the config file refuses to start |
-| `shared` | everyone who reaches the port, with the server's key | one, checked against Grocy at start |
-
-In `passthrough`, every request is checked with Grocy (`GET /api/user`), and a request without a
-key that Grocy accepts gets `401` with `WWW-Authenticate: Bearer`. Each caller can do what its
-Grocy user may do, and no more. A Grocy key is long-lived and has its user's full rights: give
-each agent its own Grocy user with only the rights it needs, and a key with an expiry date.
-
-`GET /healthz` answers `200` without authentication and without calling Grocy, for health checks.
-
-On a loopback `--host` such as the default, the server takes only requests whose `Host` header names
-`127.0.0.1`, `localhost`, `::1` or the bind address, as a guard against DNS rebinding.
-`--allowed-hosts` (or `GROCY_MCP_ALLOWED_HOSTS`) names further hosts, comma-separated, such as the
-public name that a reverse proxy passes on: `--allowed-hosts grocy.example.com`. `*` and `?` are
-wildcards (`*.example.com`), and `*` alone takes any name but still checks the `Origin` a browser
-sends. Given names are checked at any `--host`, so a name or address the clients use that is not
-listed gets `421 Misdirected Request`; the loopback names and the bind address are always taken. A
-name with a port, scheme or path stops the server at start.
+- **`--auth passthrough`**: each caller sends its own Grocy API key as `Authorization: Bearer <key>`
+  and can do what its Grocy user may do. The server holds no key, and refuses to start while
+  `GROCY_API_KEY`, `GROCY_API_KEY_FILE` or the config file sets one.
+- **`--auth shared`**: every caller acts with the one key that the server holds.
 
 > [!WARNING]
 > `--auth shared` does not authenticate its callers: anyone who can reach the port can call every
-> tool, including those that change or delete data, with the server's Grocy API key. `--host`
-> defaults to `127.0.0.1`, this machine only; give another address only when something that
-> authenticates its callers, such as a reverse proxy, sits in front.
+> tool, including those that change or delete data. Put something in front that authenticates them,
+> such as a reverse proxy, before `--host` opens the port to other machines.
 
-All tools are offered unless `--toolsets` (or `GROCY_MCP_TOOLSETS`) names the sets to offer,
-comma-separated, for a client that copes badly with about 120 tools. There is one set per command
-group: `stock`, `product`, `location`, `shopping-list`, `recipe`, `meal-plan`, `chore`, `task`,
-`battery`, `equipment`, `calendar`, `file`, `print`, `catalog`, `workflow` and `entity` (the
-generic entity tools and userfields). A set also brings the tools of other groups that work on it:
-`stock` the product and location tools and the stock workflows, `shopping-list` what adds a recipe
-or the meal plan to it and the shopping workflows, and `meal-plan` its workflow. These three,
-`product` and `task` also bring `catalog_list`, which gives the IDs of stores, units, shopping
-lists, meal plan sections and task categories; `stock` and `product` bring `catalog_create`, for
-the stores and unit conversions a product needs, and with `recipe` and `equipment` `file_upload`,
-for pictures and manuals. System information, the list of users and the discover tools are always
-on. A kitchen agent might take `--toolsets stock,shopping-list,recipe,meal-plan`. An unknown name
-stops the server at start.
+`entity_create`, `entity_update`, `entity_delete` and `entity_set_userfields` reach every record in
+Grocy, with few checks. A client should ask a person before it calls them, or `--toolsets` can leave
+them out: `--toolsets stock,shopping-list,recipe,meal-plan` offers only the tools for a kitchen. A
+Grocy user of its own, with only the rights it needs, limits an agent further.
 
-Each tool tells clients what it does to Grocy through the MCP tool annotations: `readOnlyHint` on
-the tools that only read (the lists, details, views, previews and discover tools), and
-`destructiveHint` and `idempotentHint` on the others. `openWorldHint` is on
-`product_barcode_lookup` only, whose request Grocy passes on to the internet. A client that groups
-or approves tools by these hints can let the read-only ones run without asking. Claude Code
-approves MCP tools through its permission rules, such as `mcp__grocy__stock_overview` for one tool
-or `mcp__grocy` for all, named after the server's name in its MCP configuration.
-
-Everyday changes have tools of their own, which reach one kind of record and check what they are
-given. `entity_create`, `entity_update`, `entity_delete` and `entity_set_userfields` reach every
-record in Grocy, with few checks: keep them behind a question to a person, or leave them out with
-`--toolsets`.
-
-[Usage examples](./docs/usage.md) shows how an agent chains the tools for everyday tasks.
+[Configuration](./docs/configuration.md#http-server) has the details of the HTTP server, the
+toolsets and the approval of tools.
 
 ## Use the CLI
 
@@ -192,23 +113,16 @@ record in Grocy, with few checks: keep them behind a question to a person, or le
 grocy stock overview
 grocy stock add Milk 2
 grocy shopping-list view
-grocy recipe list
-grocy chore overdue
+grocy --json recipe list
 ```
 
-`--json` before the command group gives machine-readable output:
-
-```bash
-grocy --json stock overview
-```
-
-`grocy --help` and `grocy <group> --help` list every command;
+`grocy --help` and `grocy <group> --help` list every command, and
 [Usage examples](./docs/usage.md#command-line) has more of them.
 
 ## Run as a container
 
-An image for `linux/amd64` and `linux/arm64` is published as `ghcr.io/mfrnd/grocy-mcp-ng`. It runs
-the MCP server over HTTP on port 8000 at `/mcp`:
+The image `ghcr.io/mfrnd/grocy-mcp-ng`, for `linux/amd64` and `linux/arm64`, runs the MCP server
+with `--auth passthrough` on port 8000 at `/mcp`:
 
 ```yaml
 services:
@@ -219,45 +133,36 @@ services:
     restart: unless-stopped
 ```
 
-It runs with `--auth passthrough` by default, so it holds no Grocy API key and each caller sends
-its own. [Container image](./docs/container.md) has the tags, the default command, `--auth
-shared` and how the image is built.
+Each caller sends its own Grocy API key, so the container needs none and refuses to start with one.
+In this example only containers on the same network reach the server, since no port is published.
+[Container image](./docs/container.md) covers the tags, the health check and `--auth shared`.
 
 ## Documentation
 
 | | |
 | --- | --- |
-| [Usage examples](./docs/usage.md) | Tool chains for an agent, times and time zones, descriptions, and the CLI's command groups |
-| [Workflows](./docs/workflows.md) | Preview, confirm, apply: the stable JSON contracts, the matching policy, examples and sample prompts |
-| [Container image](./docs/container.md) | Tags, default command, how the image is built |
-| [Troubleshooting](./docs/troubleshooting.md) | The common error messages and what to do about them |
-| [Changelog](./CHANGELOG.md) | What changed since the last release |
-| [Compatibility and versions](./docs/compatibility.md) | What may break before `1.0`, versioning, supported Python and Grocy versions |
-| [Getting help](./SUPPORT.md) | Where a bug, a question or an idea goes |
-| [Security policy](./SECURITY.md) | How to report a vulnerability |
+| [Configuration](./docs/configuration.md) | Address and key, HTTP server, toolsets, approval of tools |
+| [Usage examples](./docs/usage.md) | Tool chains for an agent, times, descriptions, the CLI |
+| [Workflows](./docs/workflows.md) | Preview and apply: the JSON contracts, examples and prompts |
+| [Container image](./docs/container.md) | Tags, default command, build |
+| [Troubleshooting](./docs/troubleshooting.md) | Error messages and their solutions |
+| [Compatibility and versions](./docs/compatibility.md) | Possible breaking changes, supported versions |
+| [Changelog](./CHANGELOG.md) | Changes in each release |
+| [Getting help](./SUPPORT.md) | The place for a bug, a question or an idea |
+| [Security policy](./SECURITY.md) | Reporting a vulnerability |
+| [Contributing](./CONTRIBUTING.md) | Setup, checks and the rules for pull requests |
 
 ## Status
 
-In active development and moving toward a stable `1.0`. Until then a release may rename tools,
-commands and options, marked "Breaking" in the [changelog](./CHANGELOG.md).
-[Compatibility and versions](./docs/compatibility.md) lists what callers rely on, such as the tool
-names and the [workflow JSON contracts](./docs/workflows.md#json-contracts), and how the version
-number moves.
-
-## Contributing
-
-[CONTRIBUTING.md](./CONTRIBUTING.md) covers the setup, the checks, the code style and the rules
-for pull requests. The end-to-end testbed, which runs the tools against a disposable Grocy, is
-described in its own [guide](./testbed/README.md).
+In active development toward a stable `1.0`. Until then a release may rename tools, commands and
+options; the [changelog](./CHANGELOG.md) marks each such change as "Breaking".
 
 ## Origin and credits
 
-This repository is a fork of [attmous/grocy-mcp](https://github.com/attmous/grocy-mcp), the
-original project by Moustafa Attia, and was named `mfrnd/grocy-mcp` before version 0.3.0. It is
-not affiliated with the Grocy project. Its `main` started from the fork kept by Stig Voss at commit
-`8c20f5b` and has since adopted work from other forks of the same project. An adopted change is
-committed here with its original author as co-author, and its commit message names the commit it
-comes from:
+This repository is a fork of [attmous/grocy-mcp](https://github.com/attmous/grocy-mcp), the original
+project by Moustafa Attia. The fork was named `mfrnd/grocy-mcp` before version 0.3.0 and is not
+affiliated with the Grocy project. Its `main` started from Stig Voss's fork at commit `8c20f5b` and
+adopts work from other forks, each time with the original author as co-author of the commit:
 
 - Stig Voss, [stigvoss/grocy-mcp](https://github.com/stigvoss/grocy-mcp): the starting point of
   this fork's `main`
@@ -272,6 +177,4 @@ comes from:
 
 ## License
 
-MIT, see [LICENSE](./LICENSE). The original project and every fork whose work is adopted here
-carry the same license. The copyright notice names the original author and, in one line, everyone
-who has contributed since.
+MIT, see [LICENSE](./LICENSE), like the original project and every fork whose work is adopted here.

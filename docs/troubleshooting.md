@@ -10,8 +10,9 @@ The URL has no `http://` or `https://` before it, no host, a port that is not a 
 in its host. The message does not repeat it, since a URL can hold a password.
 
 **"The config file ... is not valid TOML", "... cannot be read" or "... grocy must be a table"**
-The message names the file and, where it can, the line. The [README](../README.md#configure)
-shows what the file holds.
+The message names the file and, where it can, the line.
+[Configuration](./configuration.md#config-file)
+shows its content.
 
 **"Grocy refused the API key (401)"**
 The API key is invalid or expired. Generate a new one in Grocy under
@@ -64,9 +65,10 @@ gets this answer. Name the public host with `--allowed-hosts grocy.example.com` 
 `GROCY_MCP_ALLOWED_HOSTS`); `*.example.com` takes every name under `example.com`. This keeps the
 guard for every other name, which turning the guard off would not.
 
-With `--allowed-hosts`, the check applies at any `--host`, also `0.0.0.0`, so a client that uses
-a name or address not in the list, such as the machine's LAN address, gets `421` too: list every
-name the clients use. FastMCP's own `FASTMCP_HTTP_ALLOWED_HOSTS`, a JSON list such as
+With `--allowed-hosts`, the check applies at any `--host`, also `0.0.0.0`, so the list needs every
+name the clients use. The address at which a connection arrives, such as the machine's LAN address,
+is always accepted. In a container that is the address of the container, so the address of its host
+belongs in the list. FastMCP's own `FASTMCP_HTTP_ALLOWED_HOSTS`, a JSON list such as
 `'["grocy.example.com"]'`, adds names as well, and a value that is not a JSON list stops the server
 at start.
 

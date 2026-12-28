@@ -194,7 +194,9 @@ records with their HTML unchanged.
 
 ## Command line
 
-The command groups:
+Each MCP tool has a command of the same name and parameters: `stock_add` is `grocy stock add`, and
+`shopping_list_view` is `grocy shopping-list view`. A file is given as a path, and an option given
+several times is the singular of the tool's list (`--field` for `fields`). The command groups:
 
 ```bash
 grocy stock ...
