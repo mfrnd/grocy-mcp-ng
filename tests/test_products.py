@@ -13,6 +13,8 @@ from grocy_mcp.core.products import (
     product_create_data,
     product_list_data,
     product_remove_barcode,
+    product_remove_unit_conversion,
+    product_set_unit_conversion,
     product_update,
 )
 from grocy_mcp.exceptions import (
@@ -1304,7 +1306,7 @@ async def test_product_update_sends_only_what_is_given(milk_client):
     [
         (
             {"purchase_unit": "Box"},
-            r'no conversion from Box to Piece.*"from_qu_id": 4, "to_qu_id": 2',
+            r"no conversion from Box to Piece.*product_set_unit_conversion: from_unit 4, to_unit 2",
         ),
         ({"parent_product": "1"}, "its own parent"),
         ({"parent_product": "8"}, "has a parent product itself"),
@@ -1406,3 +1408,102 @@ async def test_product_create_takes_store_consume_location_and_parent_by_name(mi
     sent = milk_client.create_object.await_args.args[1]
     fields = ("default_consume_location_id", "shopping_location_id", "parent_product_id")
     assert [sent[field] for field in fields] == [2, 8, 7]
+
+
+def _conversions(client, *rows):
+    """Give the household of `milk_client` conversion records and no other use of a unit."""
+    client.rows["quantity_unit_conversions"] = list(rows)
+    for entity in ("recipes_pos", "shopping_list", "meal_plan"):
+        client.rows[entity] = []
+    client.rows["product_barcodes"] = []
+
+
+def _row(row_id, from_unit, to_unit, factor, product_id=1):
+    return {
+        "id": row_id,
+        "from_qu_id": from_unit,
+        "to_qu_id": to_unit,
+        "factor": factor,
+        "product_id": product_id,
+    }
+
+
+async def test_product_set_unit_conversion_changes_its_own_record_only(milk_client):
+    _conversions(milk_client, _row(1, 3, 2, 6, product_id=None), _row(2, 3, 2, 6, product_id=8))
+
+    await product_set_unit_conversion(milk_client, "1", "Pack", 4)
+
+    milk_client.create_object.assert_awaited_once_with(
+        "quantity_unit_conversions",
+        {"product_id": 1, "from_qu_id": 3, "to_qu_id": 2, "factor": 4},
+    )
+
+    milk_client.rows["quantity_unit_conversions"].append(_row(9, 3, 2, 4))
+    await product_set_unit_conversion(milk_client, "1", "Pack", 12, "Piece")
+
+    milk_client.update_object.assert_awaited_once_with(
+        "quantity_unit_conversions", 9, {"factor": 12}
+    )
+
+
+@pytest.mark.parametrize("factor", [0, -1, float("nan"), float("inf")])
+async def test_product_set_unit_conversion_refuses_a_factor_grocy_cannot_invert(
+    milk_client, factor
+):
+    with pytest.raises(GrocyValidationError, match="factor"):
+        await product_set_unit_conversion(milk_client, "1", "Pack", factor)
+
+
+@pytest.mark.parametrize(
+    ("entity", "record"),
+    [
+        ("product_barcodes", {"barcode": "400123", "qu_id": 3}),
+        ("recipes_pos", {"id": 4, "recipe_id": 2, "qu_id": 3}),
+        ("shopping_list", {"id": 5, "qu_id": "3"}),
+        ("meal_plan", {"id": 6, "product_qu_id": 3}),
+    ],
+)
+async def test_product_remove_unit_conversion_refuses_while_a_record_needs_it(
+    milk_client, entity, record
+):
+    _conversions(milk_client, _row(9, 3, 2, 6), _row(10, 2, 3, 1 / 6))
+    milk_client.rows[entity] = [record]
+
+    with pytest.raises(GrocyValidationError, match="Change or remove these first"):
+        await product_remove_unit_conversion(milk_client, "1", "Pack")
+
+    milk_client.delete_object.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "others",
+    [
+        [_row(11, 3, 2, 8, product_id=None)],  # the conversion for all products stays
+        [_row(11, 3, 4, 2), _row(12, 4, 2, 3)],  # another way through a third unit
+    ],
+)
+async def test_product_remove_unit_conversion_removes_what_nothing_depends_on(milk_client, others):
+    _conversions(milk_client, _row(9, 3, 2, 6), *others)
+    milk_client.rows["shopping_list"] = [{"id": 5, "qu_id": 3}]
+
+    await product_remove_unit_conversion(milk_client, "1", "Pack")
+
+    milk_client.delete_object.assert_awaited_once_with("quantity_unit_conversions", 9)
+
+
+async def test_product_remove_unit_conversion_leaves_the_one_for_all_products(milk_client):
+    _conversions(milk_client, _row(11, 3, 2, 8, product_id=None))
+
+    with pytest.raises(GrocyValidationError, match="no conversion of its own"):
+        await product_remove_unit_conversion(milk_client, "1", "Pack")
+
+    milk_client.delete_object.assert_not_awaited()
+
+
+async def test_product_remove_unit_conversion_ignores_grocys_copy_of_the_meal_plan(milk_client):
+    _conversions(milk_client, _row(9, 3, 2, 6))
+    milk_client.rows["recipes_pos"] = [{"id": 4, "recipe_id": -18, "qu_id": 3}]
+
+    await product_remove_unit_conversion(milk_client, "1", "Pack")
+
+    milk_client.delete_object.assert_awaited_once_with("quantity_unit_conversions", 9)

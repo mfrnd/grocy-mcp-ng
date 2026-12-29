@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Tools and commands for actions that took `catalog_*` or `entity_delete`: `shopping_list_create`
+  and `shopping_list_rename`, `product_set_unit_conversion` and `product_remove_unit_conversion`,
+  `meal_plan_section_create` and `meal_plan_section_delete`, and `equipment_delete`. A conversion
+  that an amount of the product or the stock unit of its parent product still needs is not
+  removed, and the entries of a deleted meal plan
+  section are taken out of it first, so that Grocy's meal plan page still shows them
+
+### Changed
+
+- Tool descriptions, help texts and messages name these tools where they named `catalog_create`,
+  `catalog_update` or `entity_delete` for their actions, as does the refusal of a product merge
+- The descriptions of `shopping_list_update` and `recipe_update_ingredient` explain how the unit of
+  an item or ingredient is set
+
 ## [0.9.2] - 2026-12-28
 
 ### Changed

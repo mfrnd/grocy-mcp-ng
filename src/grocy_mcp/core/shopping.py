@@ -5,7 +5,8 @@ from __future__ import annotations
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.resolve import name_key, resolve_product
 from grocy_mcp.core.shopping_needs import require_shopping_list
-from grocy_mcp.core.utils import format_amount, is_truthy_value
+from grocy_mcp.core.system import friendly_constraint_error
+from grocy_mcp.core.utils import format_amount, is_truthy_value, require_name
 from grocy_mcp.exceptions import GrocyValidationError
 
 
@@ -144,6 +145,31 @@ async def shopping_list_clear(
     if done_only:
         return f"Items ticked off removed from shopping list #{list_id}."
     return f"Shopping list #{list_id} cleared."
+
+
+async def shopping_list_create(
+    client: GrocyClient, name: str, description: str | None = None
+) -> str:
+    """Create a shopping list."""
+    data: dict[str, object] = {"name": require_name(name)}
+    if description is not None:
+        data["description"] = description
+    try:
+        list_id = await client.create_object("shopping_lists", data)
+    except GrocyValidationError as e:
+        raise friendly_constraint_error("shopping_lists", "create", e) from e
+    return f"Shopping list '{data['name']}' created (ID {list_id})."
+
+
+async def shopping_list_rename(client: GrocyClient, list_id: int, name: str) -> str:
+    """Give a shopping list another name; its items stay."""
+    name = require_name(name)
+    old = (await client.get_object("shopping_lists", list_id)).get("name")
+    try:
+        await client.update_object("shopping_lists", list_id, {"name": name})
+    except GrocyValidationError as e:
+        raise friendly_constraint_error("shopping_lists", "update", e) from e
+    return f"Shopping list '{old}' (ID {list_id}) renamed to '{name}'."
 
 
 async def shopping_list_delete(client: GrocyClient, list_id: int) -> str:

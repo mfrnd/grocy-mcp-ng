@@ -16,7 +16,8 @@ from grocy_mcp.core.shopping_needs import (
     shopping_actions,
     workflow_meal_plan_shopping_apply_data,
 )
-from grocy_mcp.core.utils import format_amount, is_truthy_value, require_dates
+from grocy_mcp.core.system import friendly_constraint_error
+from grocy_mcp.core.utils import format_amount, is_truthy_value, require_dates, require_name
 from grocy_mcp.exceptions import GrocyValidationError
 
 
@@ -237,6 +238,54 @@ async def meal_plan_remove(client: GrocyClient, entry_id: int) -> str:
     """Remove a meal plan entry."""
     await client.delete_object("meal_plan", entry_id)
     return f"Meal plan entry {entry_id} removed."
+
+
+async def meal_plan_section_create(
+    client: GrocyClient, name: str, sort_number: int | None = None
+) -> str:
+    """Create a meal plan section, such as "Lunch"."""
+    data: dict[str, object] = {"name": require_name(name)}
+    if sort_number is not None:
+        data["sort_number"] = sort_number
+    try:
+        section_id = await client.create_object("meal_plan_sections", data)
+    except GrocyValidationError as e:
+        raise friendly_constraint_error("meal_plan_sections", "create", e) from e
+    return f"Meal plan section '{data['name']}' created (ID {section_id})."
+
+
+async def meal_plan_section_delete(client: GrocyClient, section_id: int) -> str:
+    """Delete a meal plan section; its entries stay on their days, without a section.
+
+    Grocy would leave the entries with the ID of the deleted section, and its meal plan page,
+    which shows the entries section by section, would no longer show them. Section -1 stands for
+    no section and is Grocy's own.
+    """
+    if section_id == -1:
+        raise GrocyValidationError(
+            "Section -1 stands for no section; Grocy needs it and it cannot be deleted."
+        )
+    await _require_section(client, section_id)
+    name = (await client.get_object("meal_plan_sections", section_id)).get("name")
+    entries = [
+        entry
+        for entry in await client.get_objects("meal_plan")
+        if _meal_plan_section_id(entry) == section_id
+    ]
+    for moved, entry in enumerate(entries):
+        try:
+            await client.update_object("meal_plan", entry["id"], {"section_id": -1})
+        except GrocyValidationError as e:
+            raise GrocyValidationError(
+                f"Grocy refused to take meal plan entry {entry['id']} ({entry.get('day')}) out of "
+                f"section {section_id}: {e} The section was not deleted; entries taken out of it "
+                f"before: {moved}. Once the cause is fixed, the same call finishes the deletion."
+            ) from e
+    await client.delete_object("meal_plan_sections", section_id)
+    return (
+        f"Meal plan section '{name}' (ID {section_id}) deleted; {len(entries)} meal plan "
+        "entry(ies) now have no section."
+    )
 
 
 def _meals(entries: list[dict], first: str, last: str | None) -> list[dict]:

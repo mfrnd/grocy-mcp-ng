@@ -769,3 +769,109 @@ async def test_a_planned_product_shows_and_counts_for_the_shopping_list(grocy):
     rice = (await _by_name(grocy, "products"))["Rice"]["id"]
     listed = await grocy.get_objects("shopping_list")
     assert rice in {row["product_id"] for row in listed}
+
+
+async def test_unit_conversions_get_their_inverse_and_grocy_guards_no_use(grocy):
+    units = await _by_name(grocy, "quantity_units")
+    eggs = (await _by_name(grocy, "products"))["Eggs"]
+    other = next(unit for unit in units.values() if unit["id"] != eggs["qu_id_stock"])
+
+    async def factors() -> list[float]:
+        rows = await grocy.get_objects("quantity_unit_conversions", f"product_id={eggs['id']}")
+        return sorted(float(row["factor"]) for row in rows)
+
+    await products.product_set_unit_conversion(grocy, "Eggs", other["name"], 4)
+    assert await factors() == [0.25, 4]
+    await products.product_set_unit_conversion(grocy, "Eggs", other["name"], 8)
+    assert await factors() == [0.125, 8]
+
+    await products.product_add_barcode(grocy, "Eggs", "4001234", 1, other["name"])
+    with pytest.raises(GrocyValidationError, match="barcode 4001234"):
+        await products.product_remove_unit_conversion(grocy, "Eggs", other["name"])
+    await products.product_remove_barcode(grocy, "4001234")
+    await products.product_remove_unit_conversion(grocy, "Eggs", other["name"])
+    assert await factors() == []
+
+    # Grocy itself deletes a conversion that a barcode still needs, which the tool refuses
+    await products.product_set_unit_conversion(grocy, "Eggs", other["name"], 4)
+    await products.product_add_barcode(grocy, "Eggs", "4001234", 1, other["name"])
+    rows = await grocy.get_objects("quantity_unit_conversions", f"product_id={eggs['id']}")
+    await grocy.delete_object("quantity_unit_conversions", rows[0]["id"])
+    assert await factors() == []
+
+
+async def test_meal_plan_section_delete_leaves_its_entries_without_a_section(grocy):
+    await meal_plan.meal_plan_section_create(grocy, "Snack", 99)
+    snack = (await _by_name(grocy, "meal_plan_sections"))["Snack"]["id"]
+    await meal_plan.meal_plan_add(grocy, "2030-01-07", note="nuts", section_id=snack)
+
+    await meal_plan.meal_plan_section_delete(grocy, snack)
+
+    entry = next(e for e in await grocy.get_objects("meal_plan") if e.get("note") == "nuts")
+    assert entry["section_id"] == -1
+    assert snack not in [s["id"] for s in await grocy.get_objects("meal_plan_sections")]
+
+
+async def test_shopping_list_create_and_rename_keep_names_unique(grocy):
+    await shopping.shopping_list_create(grocy, "Camping", "For the trip")
+    camping = (await _by_name(grocy, "shopping_lists"))["Camping"]["id"]
+    with pytest.raises(GrocyValidationError, match="the same 'name' already exists"):
+        await shopping.shopping_list_create(grocy, "Camping")
+
+    await shopping.shopping_list_rename(grocy, camping, "Holidays")
+
+    assert (await _by_name(grocy, "shopping_lists"))["Holidays"]["id"] == camping
+
+
+async def _new_product(grocy: GrocyClient, name: str, unit: int, **fields) -> int:
+    location = (await grocy.get_objects("locations"))[0]["id"]
+    data = {"name": name, "qu_id_stock": unit, "qu_id_purchase": unit, "location_id": location}
+    return await grocy.create_object("products", {**data, **fields})
+
+
+async def test_a_conversion_the_parent_needs_stays(grocy):
+    units = await _by_name(grocy, "quantity_units")
+    piece, pack = units["Piece"]["id"], units["Pack"]["id"]
+    parent = await _new_product(grocy, "Any eggs", piece)
+    child = await _new_product(grocy, "Boxed eggs", pack, parent_product_id=parent)
+    await products.product_set_unit_conversion(grocy, str(child), "Pack", 6, "Piece")
+
+    with pytest.raises(GrocyValidationError, match="parent product 'Any eggs'"):
+        await products.product_remove_unit_conversion(grocy, str(child), "Piece")
+
+
+async def test_the_steps_of_a_merge_refusal_lead_to_a_merge(grocy):
+    units = await _by_name(grocy, "quantity_units")
+    piece, pack = units["Piece"]["id"], units["Pack"]["id"]
+    keep = await _new_product(grocy, "Keep", piece)
+    remove = await _new_product(grocy, "Remove", piece)
+    await products.product_set_unit_conversion(grocy, str(keep), "Pack", 6)
+    await products.product_set_unit_conversion(grocy, str(remove), "Pack", 4)
+    await grocy.update_object("products", remove, {"qu_id_purchase": pack})
+    recipe = await grocy.create_object("recipes", {"name": "Cake"})
+    ingredient = await grocy.create_object(
+        "recipes_pos", {"recipe_id": recipe, "product_id": remove, "amount": 4, "qu_id": pack}
+    )
+    item = await grocy.create_object(
+        "shopping_list",
+        {"product_id": remove, "amount": 4, "qu_id": pack, "shopping_list_id": 1},
+    )
+
+    with pytest.raises(GrocyValidationError) as refusal:
+        await product_merge.product_merge(grocy, str(keep), str(remove))
+    for step in (
+        f"set purchase_unit of [{remove}] Remove to {piece} with product_update",
+        f"recipe_update_ingredient with product {remove} on position_id {ingredient}",
+        f'shopping_list_update with data {{"qu_id": {piece}}} on item_id {item}',
+    ):
+        assert step in str(refusal.value)
+    await products.product_update(grocy, str(remove), purchase_unit=str(piece))
+    await recipes.recipe_update_ingredient(grocy, ingredient, product=str(remove))
+    await shopping.shopping_list_update(grocy, item, {"qu_id": piece})
+    for entity, row_id in (("recipes_pos", ingredient), ("shopping_list", item)):
+        row = await grocy.get_object(entity, row_id)
+        assert (row["qu_id"], row["amount"]) == (piece, 4)
+    await products.product_remove_unit_conversion(grocy, str(remove), str(pack), str(piece))
+    await product_merge.product_merge(grocy, str(keep), str(remove))
+
+    assert (await grocy.get_object("recipes_pos", ingredient))["product_id"] == keep

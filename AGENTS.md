@@ -89,7 +89,8 @@ name resolves, compared after Unicode NFC, case folding and collapsing spaces. A
 `GrocyResolveError` with the closest candidates, ranked as `discover_candidates` ranks them (exact,
 prefix, word start, substring, close spelling); no tool acts on a guess. The CLI's `--best-match`
 takes the one candidate that holds the name as whole words or is the name with a typo, and reports
-it on stderr; a product merge and `recipe_delete`, which cannot be undone, ignore it.
+it on stderr; a product merge, `recipe_delete` and `equipment_delete`, which cannot be undone,
+ignore it.
 
 **Config resolution**: arguments, then environment variables (`GROCY_URL`, `GROCY_API_KEY`), then
 the config file, as [docs/configuration.md](./docs/configuration.md) describes.

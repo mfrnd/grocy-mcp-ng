@@ -20,15 +20,18 @@ Grocy's numeric IDs.
 
 - **Stock**: overview, purchases, consumption, transfers, inventory, corrections and expiring
   products
-- **Shopping lists**: add, tick off, remove, and fill up to the minimum stock
-- **Products**: create, change, merge duplicates, barcodes and units
-- **Recipes and meal plans**: create, change, check against the stock, consume and shop for them
-- **Chores, tasks, batteries and equipment**: due dates, completion and changes
+- **Shopping lists**: create, rename and delete lists, add, tick off and remove items, and fill up
+  to the minimum stock
+- **Products**: create, change, merge duplicates, barcodes and unit conversions
+- **Recipes and meal plans**: create, change, check against the stock, consume and shop for them,
+  with meal plan sections
+- **Chores, tasks, batteries and equipment**: due dates, completion, changes and deleting
+  equipment
 - **[Workflows](./docs/workflows.md)**: preview, confirm and apply a receipt, a photo or a message
 - **Everything else in Grocy**: generic access to its entities, userfields, files, calendar and
   printing
 
-All of it is available as about 120 MCP tools and as the `grocy` command, with `--json` for scripts.
+All of it is available as about 130 MCP tools and as the `grocy` command, with `--json` for scripts.
 
 ## Install
 

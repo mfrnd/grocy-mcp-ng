@@ -6,13 +6,15 @@ import pytest
 
 from grocy_mcp.core.equipment import (
     equipment_create,
+    equipment_delete,
     equipment_details,
     equipment_details_data,
     equipment_list,
     equipment_list_data,
     equipment_update,
 )
-from grocy_mcp.exceptions import GrocyValidationError
+from grocy_mcp.core.resolve import best_match
+from grocy_mcp.exceptions import GrocyResolveError, GrocyValidationError
 
 DESCRIPTION = "<p>Digital kitchen scale, <b>2 AAA</b>,</p><p>manual in the drawer</p>"
 
@@ -76,3 +78,12 @@ async def test_equipment_has_a_name():
             await change
     client.create_object.assert_not_called()
     client.update_object.assert_not_called()
+
+
+async def test_equipment_delete_takes_no_best_match():
+    client = _client()
+
+    with best_match(print), pytest.raises(GrocyResolveError):
+        await equipment_delete(client, "Scal")
+
+    client.delete_object.assert_not_awaited()

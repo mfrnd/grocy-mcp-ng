@@ -247,14 +247,14 @@ REFUSED = {
                 *conversion(42, 500, REMOVE),
             ]
         },
-        "quantity_unit_conversions 42",
+        "product_remove_unit_conversion on product 12: from_unit 1 to_unit 2",
     ),
     "conversion that would replace a general one": (
         {
             "quantity_unit_conversions": [*conversion(40, 1000), *conversion(42, 500, REMOVE)],
             "quantity_unit_conversions_resolved": [*resolved(KEEP, 1000), *resolved(REMOVE, 500)],
         },
-        "quantity_unit_conversions 42",
+        "product_remove_unit_conversion on product 12: from_unit 1 to_unit 2",
     ),
     "chain of conversions that would replace a general one": (
         {
@@ -268,7 +268,7 @@ REFUSED = {
                 *resolved(REMOVE, 250, 3000),
             ],
         },
-        "give [3] Flour 1 Box = 3000 Gram, with entity_create ",
+        "give [3] Flour 1 Box = 3000 Gram, with product_set_unit_conversion ",
     ),
     "conversions of both between other units": (
         {
@@ -281,7 +281,7 @@ REFUSED = {
                 *resolved(REMOVE, 500, 3000),
             ],
         },
-        "quantity_unit_conversions 42",
+        "product_remove_unit_conversion on product 12: from_unit 3 to_unit 2",
     ),
     "barcode in a unit of another size": (
         {
@@ -357,9 +357,9 @@ async def test_the_changes_a_refusal_asks_for_lead_to_a_merge_without_losing_a_s
     grocy.tables["product_barcodes"] = [barcode(6, REMOVE, GRAM, 1000)]
 
     # Without its conversion, Grocy would not let the unit of the meal plan entry be changed
-    before, delete, after = (await refusal()).partition("entity_delete")
+    before, delete, after = (await refusal()).partition("product_remove_unit_conversion")
     assert "meal_plan 70 (" in before and " 71 (" not in before
-    assert delete and after.endswith(" 42.")
+    assert delete and after.endswith(" on product 12: from_unit 1 to_unit 2.")
     grocy.tables["meal_plan"] = [meal(70, "2027-09-06", GRAM)]
     grocy.tables["quantity_unit_conversions"] = conversion(40, 500, KEEP)
     grocy.tables["quantity_unit_conversions_resolved"] = [

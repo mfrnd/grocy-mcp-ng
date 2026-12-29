@@ -296,9 +296,8 @@ async def _require_conversions(client: GrocyClient, product: dict, units: list[d
         raise GrocyValidationError(
             f"There is no conversion from {unit['name']} to {stock_name}, the stock unit of "
             f"'{product['name']}', and Grocy would take 1 for 1. Nothing was changed. Create it "
-            "first, with catalog_create on quantity_unit_conversions and "
-            f'{{"from_qu_id": {unit["id"]}, "to_qu_id": {stock_unit}, "product_id": '
-            f'{product["id"]}, "factor": how many {stock_name} 1 {unit["name"]} is}}.'
+            f"first, with product_set_unit_conversion: from_unit {unit['id']}, to_unit "
+            f"{stock_unit}, and as factor how many {stock_name} 1 {unit['name']} is."
         )
 
 
@@ -1300,3 +1299,154 @@ async def product_barcode_lookup(client: GrocyClient, barcode: str) -> str:
         lines.append(f"  {key}: {value}")
     lines.append("Nothing was created.")
     return "\n".join(lines)
+
+
+async def _conversion_units(
+    client: GrocyClient, product: str, from_unit: str, to_unit: str | None
+) -> tuple[dict, dict, dict]:
+    """The product and the two units of a conversion, `to_unit` the stock unit when not given."""
+    record = await client.get_object("products", await resolve_product(client, product))
+    source = await resolve_item(client, "quantity_units", from_unit)
+    target = await resolve_item(
+        client, "quantity_units", str(record["qu_id_stock"]) if to_unit is None else to_unit
+    )
+    if source["id"] == target["id"]:
+        raise GrocyValidationError(f"A conversion needs two units, not {source['name']} twice.")
+    return record, source, target
+
+
+def _conversion_row(rows: list[dict], product_id: int | None, pair: tuple[int, int]) -> dict | None:
+    """The conversion of a product, or with None the one for all products, from unit to unit."""
+    for row in rows:
+        owner = int(row["product_id"]) if is_reference_set(row.get("product_id")) else None
+        if owner == product_id and (int(row["from_qu_id"]), int(row["to_qu_id"])) == pair:
+            return row
+    return None
+
+
+async def product_set_unit_conversion(
+    client: GrocyClient, product: str, from_unit: str, factor: float, to_unit: str | None = None
+) -> str:
+    """Set how many `to_unit` 1 `from_unit` of this product is; Grocy keeps the inverse itself.
+
+    Raises:
+        GrocyValidationError: `factor` is not above 0, or both units are the same.
+    """
+    if not (math.isfinite(factor) and factor > 0):
+        raise GrocyValidationError("factor must be more than 0.")
+    record, source, target = await _conversion_units(client, product, from_unit, to_unit)
+    rows = await client.get_objects("quantity_unit_conversions")
+    if existing := _conversion_row(rows, record["id"], (source["id"], target["id"])):
+        await client.update_object("quantity_unit_conversions", existing["id"], {"factor": factor})
+    else:
+        await client.create_object(
+            "quantity_unit_conversions",
+            {
+                "product_id": record["id"],
+                "from_qu_id": source["id"],
+                "to_qu_id": target["id"],
+                "factor": factor,
+            },
+        )
+    return (
+        f"1 {source['name']} of '{record['name']}' is now {format_amount(factor)} {target['name']}."
+    )
+
+
+def units_reaching(unit: int, pairs: set[tuple[int, int]]) -> set[int]:
+    """The units from which conversions, each of which works both ways, lead to `unit`."""
+    found, queue = {unit}, [unit]
+    while queue:
+        current = queue.pop()
+        for first, second in pairs:
+            for here, there in ((first, second), (second, first)):
+                if here == current and there not in found:
+                    found.add(there)
+                    queue.append(there)
+    return found
+
+
+async def _unit_uses(client: GrocyClient, product: dict) -> list[tuple[int, str]]:
+    """The units other records give amounts of a product in, each with a name for the record."""
+    of_product = f"product_id={product['id']}"
+    barcodes, ingredients, items, meals = await asyncio.gather(
+        client.get_objects("product_barcodes", of_product),
+        client.get_objects("recipes_pos", of_product),
+        client.get_objects("shopping_list", of_product),
+        client.get_objects("meal_plan", of_product),
+    )
+    found = [
+        (product.get(field), f"the product's {name} (product_update)")
+        for field, name in (
+            ("qu_id_purchase", "purchase unit"),
+            ("qu_id_consume", "consume unit"),
+            ("qu_id_price", "price unit"),
+        )
+    ]
+    found += [(b.get("qu_id"), f"barcode {b.get('barcode')}") for b in barcodes]
+    found += [
+        (i.get("qu_id"), f"ingredient {i['id']} of recipe {i.get('recipe_id')}")
+        for i in ingredients
+        # those of a negative recipe are Grocy's own copy of the meal plan
+        if int(i.get("recipe_id") or 0) >= 0
+        and not is_truthy_value(i.get("only_check_single_unit_in_stock"))
+    ]
+    found += [(i.get("qu_id"), f"shopping list item {i['id']}") for i in items]
+    found += [(m.get("product_qu_id"), f"meal plan entry {m['id']}") for m in meals]
+    if is_reference_set(product.get("parent_product_id")):
+        # Grocy adds the stock into the parent's total, 1 for 1 where no conversion applies
+        parent = await client.get_object("products", int(product["parent_product_id"]))
+        found.append(
+            (parent["qu_id_stock"], f"the stock unit of its parent product '{parent['name']}'")
+        )
+    return [(int(str(unit)), name) for unit, name in found if is_reference_set(unit)]
+
+
+async def product_remove_unit_conversion(
+    client: GrocyClient, product: str, from_unit: str, to_unit: str | None = None
+) -> str:
+    """Remove a product's own conversion between two units, and with it the inverse.
+
+    Grocy removes it also while amounts are given in a unit that has no way to the stock unit
+    without it, so that is refused here.
+
+    Raises:
+        GrocyValidationError: The product has no conversion of its own between the two units, or
+            a record needs it.
+    """
+    record, source, target = await _conversion_units(client, product, from_unit, to_unit)
+    pair = (source["id"], target["id"])
+    rows = await client.get_objects("quantity_unit_conversions")
+    existing = _conversion_row(rows, record["id"], pair)
+    general = _conversion_row(rows, None, pair)
+    if existing is None:
+        raise GrocyValidationError(
+            f"'{record['name']}' has no conversion of its own from {source['name']} to "
+            f"{target['name']}. Nothing was changed."
+        )
+    before = {
+        (int(row["from_qu_id"]), int(row["to_qu_id"]))
+        for row in rows
+        if not is_reference_set(row.get("product_id")) or int(row["product_id"]) == record["id"]
+    }
+    after = before - {pair, pair[::-1]}
+    if general:  # the conversion for all products stays
+        after.add(pair)
+    stock_unit = int(record["qu_id_stock"])
+    lost = units_reaching(stock_unit, before) - units_reaching(stock_unit, after)
+    if needed := [name for unit, name in await _unit_uses(client, record) if unit in lost]:
+        raise GrocyValidationError(
+            f"Without this conversion, '{record['name']}' has amounts in a unit that Grocy cannot "
+            f"convert to its stock unit: {', '.join(needed)}. Change or remove these first. "
+            "Nothing was changed."
+        )
+    await client.delete_object("quantity_unit_conversions", existing["id"])
+    text = (
+        f"Removed the conversion from {source['name']} to {target['name']} of '{record['name']}'."
+    )
+    if general:
+        text += (
+            f" The one for all products applies again: 1 {source['name']} is "
+            f"{format_amount(general['factor'])} {target['name']}."
+        )
+    return text
