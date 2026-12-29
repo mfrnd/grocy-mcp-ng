@@ -53,6 +53,7 @@ from grocy_mcp.core.descriptions import (
 )
 from grocy_mcp.core.equipment import (
     equipment_create,
+    equipment_delete,
     equipment_details,
     equipment_details_data,
     equipment_list,
@@ -77,6 +78,8 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_add_to_shopping_list,
     meal_plan_list,
     meal_plan_remove,
+    meal_plan_section_create,
+    meal_plan_section_delete,
     meal_plan_summary,
     meal_plan_summary_data,
     meal_plan_update,
@@ -94,6 +97,8 @@ from grocy_mcp.core.products import (
     product_details_data,
     product_list_data,
     product_remove_barcode,
+    product_remove_unit_conversion,
+    product_set_unit_conversion,
     product_update,
 )
 from grocy_mcp.core.recipes import (
@@ -136,8 +141,10 @@ from grocy_mcp.core.shopping import (
     shopping_list_add,
     shopping_list_add_below_min_stock,
     shopping_list_clear,
+    shopping_list_create,
     shopping_list_delete,
     shopping_list_remove,
+    shopping_list_rename,
     shopping_list_set_amount,
     shopping_list_set_note,
     shopping_list_update,
@@ -223,7 +230,7 @@ catalog_app = typer.Typer(
     help="Catalog entities: shopping lists, stores, units, product groups and the like."
 )
 battery_app = typer.Typer(help="Batteries: list, track charges, create and update.")
-equipment_app = typer.Typer(help="Equipment: list, show, create and update.")
+equipment_app = typer.Typer(help="Equipment: list, show, create, update and delete.")
 calendar_app = typer.Typer(help="Calendar: what is planned, and Grocy's iCal calendar.")
 file_app = typer.Typer(help="Files that Grocy stores: download, upload and delete.")
 print_app = typer.Typer(help="Printing labels and shopping lists on Grocy's printers.")
@@ -1251,9 +1258,8 @@ def cmd_shopping_list_view(
     ticked off has "(done)" after its name.
     Item IDs are needed for update and remove operations.
 
-    The lists themselves are records of the catalog entity shopping_lists: catalog_list
-    shows them with their IDs, catalog_create and catalog_update create and rename one;
-    shopping_list_delete deletes one.
+    catalog_list with shopping_lists shows the lists with their IDs; shopping_list_create,
+    shopping_list_rename and shopping_list_delete create, rename and delete one.
     """
     if _output_json:
 
@@ -1320,7 +1326,8 @@ def cmd_shopping_list_update(
         ...,
         help=(
             'JSON object with fields to update. Supported fields include "amount" (number, in the '
-            'product\'s stock unit), "note" (string), "product_id" (integer), and "done" (1 '
+            'product\'s stock unit), "note" (string), "product_id" (integer), "qu_id" (integer, '
+            'the unit the item is shown in; the amount stays in the stock unit), and "done" (1 '
             "ticks the item off, 0 unticks it)."
             ' Example: \'{"amount": 3, "note": "unsalted"}\'.'
         ),
@@ -1369,6 +1376,36 @@ def cmd_shopping_list_clear(
     async def _inner():
         async with _client() as client:
             return await shopping_list_clear(client, list_id, done_only)
+
+    _exec(_inner())
+
+
+@shopping_list_app.command("create")
+def cmd_shopping_list_create(
+    name: str = typer.Argument(..., help="Name of the new list."),
+    description: str | None = typer.Option(None, "--description", help="Optional description."),
+) -> None:
+    """Create a shopping list."""
+
+    async def _inner():
+        async with _client() as client:
+            return await shopping_list_create(client, name, description)
+
+    _exec(_inner())
+
+
+@shopping_list_app.command("rename")
+def cmd_shopping_list_rename(
+    list_id: int = typer.Argument(
+        ..., help="Shopping list ID to rename, as catalog_list with shopping_lists shows it."
+    ),
+    name: str = typer.Argument(..., help="The new name."),
+) -> None:
+    """Rename a shopping list; its items stay."""
+
+    async def _inner():
+        async with _client() as client:
+            return await shopping_list_rename(client, list_id, name)
 
     _exec(_inner())
 
@@ -2043,7 +2080,8 @@ def cmd_recipe_update_ingredient(
         "--product",
         help=(
             "Name or ID of another product to use instead; the amount then counts in its stock"
-            " unit, so give a new one if that differs."
+            " unit, so give a new one if that differs. Naming the product it has sets its unit "
+            "to the stock unit."
         ),
     ),
     note: str | None = typer.Option(None, "--note", help='Note, such as "finely chopped".'),
@@ -2549,7 +2587,7 @@ def cmd_product_update(
 
     Items are given by name or ID and must exist (the error lists the valid values). A unit
     other than the stock unit is refused as long as Grocy cannot convert it, as it would take 1
-    for 1: the error explains how to create the conversion with catalog_create. The stock unit
+    for 1: the error explains the call of product_set_unit_conversion to make. The stock unit
     cannot be changed here, as that converts the product's amounts everywhere.
     """
 
@@ -2639,6 +2677,54 @@ def cmd_product_remove_barcode(
     async def _inner():
         async with _client() as client:
             return await product_remove_barcode(client, barcode)
+
+    _exec(_inner())
+
+
+@product_app.command("set-unit-conversion")
+def cmd_product_set_unit_conversion(
+    product: str = typer.Argument(..., help="Product name or numeric ID."),
+    from_unit: str = typer.Argument(..., help='The unit converted, by name or ID, e.g. "Pack".'),
+    factor: float = typer.Argument(..., help="Size of 1 FROM_UNIT in the other unit, e.g. 6."),
+    to_unit: str | None = typer.Option(
+        None,
+        "--to-unit",
+        help="The unit converted to, by name or ID (default: the product's stock unit).",
+    ),
+) -> None:
+    """Set a unit conversion of one product, such as 1 pack = 6 pieces.
+
+    Creates the conversion or changes its factor; Grocy keeps the inverse itself.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await product_set_unit_conversion(client, product, from_unit, factor, to_unit)
+
+    _exec(_inner())
+
+
+@product_app.command("remove-unit-conversion")
+def cmd_product_remove_unit_conversion(
+    product: str = typer.Argument(..., help="Product name or numeric ID."),
+    from_unit: str = typer.Argument(
+        ..., help='One unit of the conversion, by name or ID, e.g. "Pack".'
+    ),
+    to_unit: str | None = typer.Option(
+        None, "--to-unit", help="The other unit, by name or ID (default: the product's stock unit)."
+    ),
+) -> None:
+    """Remove a unit conversion of one product, and with it the inverse.
+
+    A conversion for all products between the two units stays and applies again. Refused while
+    an amount of the product is given in a unit that would have no conversion to the stock unit
+    any more, such as its purchase unit, a barcode or a recipe ingredient, or its parent product is
+    kept in such a unit.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await product_remove_unit_conversion(client, product, from_unit, to_unit)
 
     _exec(_inner())
 
@@ -3625,6 +3711,43 @@ def cmd_meal_plan_summary(
     _exec(_inner())
 
 
+@meal_plan_app.command("section-create")
+def cmd_meal_plan_section_create(
+    name: str = typer.Argument(..., help="Name of the new section."),
+    sort_number: int | None = typer.Option(
+        None,
+        "--sort-number",
+        help="Optional place among the sections; a lower number comes first.",
+    ),
+) -> None:
+    """Create a meal plan section, such as "Lunch"."""
+
+    async def _inner():
+        async with _client() as client:
+            return await meal_plan_section_create(client, name, sort_number)
+
+    _exec(_inner())
+
+
+@meal_plan_app.command("section-delete")
+def cmd_meal_plan_section_delete(
+    section_id: int = typer.Argument(
+        ...,
+        help="Meal-plan section ID to delete, as catalog_list with meal_plan_sections shows it.",
+    ),
+) -> None:
+    """Delete a meal plan section. This cannot be undone.
+
+    Its meal plan entries stay on their days, without a section.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await meal_plan_section_delete(client, section_id)
+
+    _exec(_inner())
+
+
 # -------------------------------------------------------------------- Catalog
 
 
@@ -3709,7 +3832,11 @@ def cmd_catalog_create(
         ),
     ),
 ) -> None:
-    """Create a record in a catalog entity, e.g. a product group or a unit."""
+    """Create a record in a catalog entity, e.g. a product group or a unit.
+
+    For a shopping list, a meal plan section or a product's unit conversion, use
+    shopping_list_create, meal_plan_section_create or product_set_unit_conversion.
+    """
     parsed = _json_object(data, "data")
 
     async def _inner():
@@ -3739,7 +3866,11 @@ def cmd_catalog_update(
         ),
     ),
 ) -> None:
-    """Update a record in a catalog entity; only the fields given change."""
+    """Update a record in a catalog entity; only the fields given change.
+
+    To rename a shopping list or change a product's unit conversion, use shopping_list_rename
+    or product_set_unit_conversion.
+    """
     parsed = _json_object(data, "data")
 
     async def _inner():
@@ -4097,6 +4228,22 @@ def cmd_equipment_update(
                 description_format,
                 instruction_manual_file_name=instruction_manual_file_name,
             )
+
+    _exec(_inner())
+
+
+@equipment_app.command("delete")
+def cmd_equipment_delete(
+    equipment: str = typer.Argument(..., help="Equipment name or numeric ID."),
+) -> None:
+    """Delete an equipment item. This cannot be undone.
+
+    Its manual stays in Grocy's files, in the group equipmentmanuals.
+    """
+
+    async def _inner():
+        async with _client() as client:
+            return await equipment_delete(client, equipment)
 
     _exec(_inner())
 
@@ -4685,7 +4832,8 @@ def cmd_entity_delete(
 
     This reaches every record in Grocy, and Grocy does not check whether others use it. So use
     the command of the entity's own group where there is one, such as task_delete,
-    shopping_list_delete, recipe_delete or product_remove_barcode, and retire a product, chore,
+    shopping_list_delete, meal_plan_section_delete, equipment_delete, recipe_delete,
+    product_remove_unit_conversion or product_remove_barcode, and retire a product, chore,
     battery, location, store or unit rather than delete it, with `active` of its update
     command: deleting a product also deletes its stock, its history and its place in every
     recipe, and deleting a chore or battery its history.

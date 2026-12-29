@@ -130,3 +130,17 @@ async def equipment_update(
         changes["instruction_manual_file_name"] = f"'{instruction_manual_file_name}'"
     await client.update_object("equipment", equipment_id, data)
     return f"Equipment '{equipment}' updated: {changes_text(changes)}."
+
+
+async def equipment_delete(client: GrocyClient, equipment: str) -> str:
+    """Delete an equipment item. Its manual stays in Grocy's files, as in Grocy's web interface."""
+    equipment_id = await resolve_entity(client, "equipment", equipment, exact_only=True)
+    item = await client.get_object("equipment", equipment_id)
+    await client.delete_object("equipment", equipment_id)
+    text = f"Equipment '{item.get('name')}' (ID {equipment_id}) deleted."
+    if manual := item.get("instruction_manual_file_name"):
+        text += (
+            f" Its manual '{manual}' stays in the file group equipmentmanuals; file_delete, "
+            "of the toolset file, removes it."
+        )
+    return text

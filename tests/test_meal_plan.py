@@ -1,6 +1,6 @@
 """Tests for the meal plan core module."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 import pytest
 
@@ -10,6 +10,7 @@ from grocy_mcp.core.meal_plan import (
     meal_plan_add_to_shopping_list,
     meal_plan_list,
     meal_plan_remove,
+    meal_plan_section_delete,
     meal_plan_summary,
     meal_plan_summary_data,
     meal_plan_update,
@@ -624,3 +625,48 @@ async def test_meal_plan_add_plans_no_recipe_that_does_not_exist():
     with pytest.raises(GrocyNotFoundError):
         await meal_plan_add(client, "2026-12-30", recipe="9999", servings=1)
     client.create_object.assert_not_called()
+
+
+async def test_meal_plan_section_delete_takes_its_entries_out_of_the_section_first():
+    client = AsyncMock()
+    rows = {
+        "meal_plan_sections": [{"id": -1}, {"id": 2}],
+        "meal_plan": [{"id": 7, "section_id": 2}, {"id": 8, "section_id": -1}],
+    }
+    client.get_objects.side_effect = lambda entity, query=None: rows[entity]
+    client.get_object.return_value = {"id": 2, "name": "Lunch"}
+
+    await meal_plan_section_delete(client, 2)
+
+    writes = [c for c in client.method_calls if c[0] in ("update_object", "delete_object")]
+    assert writes == [
+        call.update_object("meal_plan", 7, {"section_id": -1}),
+        call.delete_object("meal_plan_sections", 2),
+    ]
+
+
+@pytest.mark.parametrize("section_id", [-1, 9])
+async def test_meal_plan_section_delete_refuses_the_built_in_and_a_missing_one(section_id):
+    client = AsyncMock()
+    client.get_objects.return_value = [{"id": -1}, {"id": 2}]
+
+    with pytest.raises(GrocyValidationError):
+        await meal_plan_section_delete(client, section_id)
+
+    client.delete_object.assert_not_awaited()
+
+
+async def test_meal_plan_section_delete_keeps_the_section_when_grocy_refuses_an_entry():
+    client = AsyncMock()
+    rows = {
+        "meal_plan_sections": [{"id": 2}],
+        "meal_plan": [{"id": 7, "section_id": 2}, {"id": 8, "section_id": 2}],
+    }
+    client.get_objects.side_effect = lambda entity, query=None: rows[entity]
+    client.get_object.return_value = {"id": 2, "name": "Lunch"}
+    client.update_object.side_effect = [None, GrocyValidationError("no conversion.")]
+
+    with pytest.raises(GrocyValidationError, match="entry 8 .*not deleted.*before: 1"):
+        await meal_plan_section_delete(client, 2)
+
+    client.delete_object.assert_not_awaited()

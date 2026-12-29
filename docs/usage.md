@@ -112,12 +112,11 @@ whose user may edit master data.
 
 ### "This product comes in packs of 6"
 
-1. `catalog_list("quantity_units")`: the IDs of the units, here 2 for "Piece" and 3 for "Pack"
-2. `catalog_create("quantity_unit_conversions", {"from_qu_id": 3, "to_qu_id": 2, "factor": 6,
-   "product_id": 12})`: 1 pack is 6 pieces, for this product only
-3. `product_update("Eggs", purchase_unit="Pack")`: refused without step 2, as Grocy would count a
+1. `product_set_unit_conversion("Eggs", "Pack", 6)`: 1 pack is 6 pieces, the stock unit, for this
+   product only
+2. `product_update("Eggs", purchase_unit="Pack")`: refused without step 1, as Grocy would count a
    pack as one piece
-4. `product_add_barcode("Eggs", "4006381333931", amount=1, unit="Pack")`: the barcode on the pack
+3. `product_add_barcode("Eggs", "4006381333931", amount=1, unit="Pack")`: the barcode on the pack
 
 ### "Give this recipe a picture"
 
@@ -241,8 +240,9 @@ grocy --best-match stock consume tomatos 2
 # Using "Tomatoes" (40) for "tomatos".
 ```
 
-A merge and the deletion of a recipe cannot be undone, so `product merge`, `product merge-preview`
-and `recipe delete` take exact names or IDs only, also with `--best-match`.
+A merge and the deletion of a recipe or an equipment item cannot be undone, so `product merge`,
+`product merge-preview`, `recipe delete` and `equipment delete` take exact names or IDs only, also
+with `--best-match`.
 
 ```bash
 # Stock and shopping

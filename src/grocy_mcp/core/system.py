@@ -76,7 +76,7 @@ def _reject_read_only(entity: str, action: str) -> None:
         )
 
 
-def _friendly_constraint_error(entity: str, action: str, error: GrocyValidationError) -> Exception:
+def friendly_constraint_error(entity: str, action: str, error: GrocyValidationError) -> Exception:
     """Turn a raw Grocy/SQLite constraint failure into a message with the next step."""
     text = str(error)
     if match := _NOT_NULL.search(text):
@@ -384,7 +384,7 @@ async def entity_create(client: GrocyClient, entity: str, data: dict) -> str:
     try:
         created_id = await client.create_object(entity, data)
     except GrocyValidationError as e:
-        raise _friendly_constraint_error(entity, "create", e) from e
+        raise friendly_constraint_error(entity, "create", e) from e
     return f"Created {entity} object with ID {created_id}."
 
 
@@ -399,7 +399,7 @@ async def entity_update(client: GrocyClient, entity: str, obj_id: int, data: dic
     try:
         await client.update_object(entity, obj_id, data)
     except GrocyValidationError as e:
-        raise _friendly_constraint_error(entity, "update", e) from e
+        raise friendly_constraint_error(entity, "update", e) from e
     return f"Updated {entity} object ID {obj_id}."
 
 

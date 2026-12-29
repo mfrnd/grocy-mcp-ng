@@ -79,7 +79,7 @@ The server checks the `Host` header of a request as a guard against DNS rebindin
 
 ## Toolsets
 
-The server offers about 120 tools, all of them by default. `--toolsets`, or `GROCY_MCP_TOOLSETS`,
+The server offers about 130 tools, all of them by default. `--toolsets`, or `GROCY_MCP_TOOLSETS`,
 limits it to the sets named, separated by commas, for a client that copes badly with so many. An
 unknown name stops the server at start.
 
@@ -100,8 +100,8 @@ Some sets also bring tools of other groups that work on them:
 | `task` | `catalog_list` |
 
 `catalog_list` gives the IDs of stores, units, shopping lists, meal plan sections and task
-categories, `catalog_create` makes the stores and unit conversions a product needs, and
-`file_upload` stores pictures and manuals.
+categories, `catalog_create` makes the stores a product needs, and `file_upload` stores
+pictures and manuals.
 
 ## Approval of tools
 

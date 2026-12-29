@@ -16,7 +16,7 @@ from typing import Any
 
 from grocy_mcp.client import GrocyClient
 from grocy_mcp.core.descriptions import description_excerpt
-from grocy_mcp.core.products import is_empty_value
+from grocy_mcp.core.products import is_empty_value, units_reaching
 from grocy_mcp.core.resolve import resolve_product
 from grocy_mcp.core.stock import product_lock
 from grocy_mcp.core.utils import format_amount, is_reference_set, is_truthy_value, tidy_amount
@@ -53,6 +53,8 @@ class _Records:
     bookings: list[dict]
     barcodes: list[dict]
     conversions: list[dict]
+    all_conversions: list[dict]
+    parents: list[dict]
     kept_conversions: list[dict]
     ingredients: list[dict]
     kept_ingredients: list[dict]
@@ -147,6 +149,7 @@ async def _records(client: GrocyClient, keep_id: int, remove_id: int) -> _Record
         "bookings": client.get_objects("stock_log", of_removed),
         "barcodes": client.get_objects("product_barcodes", of_removed),
         "conversions": client.get_objects("quantity_unit_conversions", of_removed),
+        "all_conversions": client.get_objects("quantity_unit_conversions"),
         "kept_conversions": client.get_objects("quantity_unit_conversions", of_kept),
         "ingredients": client.get_objects("recipes_pos", of_removed),
         "kept_ingredients": client.get_objects("recipes_pos", of_kept),
@@ -159,7 +162,14 @@ async def _records(client: GrocyClient, keep_id: int, remove_id: int) -> _Record
         "units": client.get_objects("quantity_units"),
     }
     found = await asyncio.gather(*reads.values())
-    return _Records(kept=kept, removed=removed, **dict(zip(reads, found, strict=True)))
+    parents = (
+        [await _product(client, int(removed["parent_product_id"]))]
+        if is_reference_set(removed.get("parent_product_id"))
+        else []
+    )
+    return _Records(
+        parents=parents, kept=kept, removed=removed, **dict(zip(reads, found, strict=True))
+    )
 
 
 def _product_problems(r: _Records) -> list[str]:
@@ -294,6 +304,58 @@ async def _unit_problems(client: GrocyClient, r: _Records) -> list[str]:
     return problems or ([_conversion_problem(r, clash, missing)] if clash else [])
 
 
+def _records_in_own_units(r: _Records) -> list[str]:
+    """The changes to the records of the product to remove that need its conversions.
+
+    product_remove_unit_conversion refuses while there is one. The meal plan has a step of its own.
+    """
+    stock_unit = int(r.removed["qu_id_stock"])
+    general = [c for c in r.all_conversions if not is_reference_set(c.get("product_id"))]
+    before, after = (
+        units_reaching(stock_unit, {(int(c["from_qu_id"]), int(c["to_qu_id"])) for c in rows})
+        for rows in (general + r.conversions, general)
+    )
+    lost = {str(unit) for unit in before - after}
+
+    steps = []
+    fields = [
+        name
+        for field, name in (
+            ("qu_id_purchase", "purchase_unit"),
+            ("qu_id_consume", "consume_unit"),
+            ("qu_id_price", "price_unit"),
+        )
+        if str(r.removed.get(field)) in lost
+    ]
+    if fields:
+        steps.append(
+            f"set {', '.join(fields)} of {_ref(r.removed)} to {stock_unit} with product_update"
+        )
+    ingredients = [
+        i["id"]
+        for i in r.ingredients
+        if int(i.get("recipe_id") or 0) >= 0
+        and not is_truthy_value(i.get("only_check_single_unit_in_stock"))
+        and str(i.get("qu_id")) in lost
+    ]
+    items = [i["id"] for i in r.items if str(i.get("qu_id")) in lost]
+    if ingredients:  # naming the product it has sets the ingredient's unit to the stock unit
+        steps.append(
+            f"call recipe_update_ingredient with product {r.removed['id']} on position_id "
+            f"{', '.join(map(str, sorted(ingredients)))}"
+        )
+    if items:
+        steps.append(
+            f'call shopping_list_update with data {{"qu_id": {stock_unit}}} on item_id '
+            f"{', '.join(map(str, sorted(items)))}"
+        )
+    if is_reference_set(parent := r.removed.get("parent_product_id")):
+        unit = next((p for p in r.parents if _is(p.get("id"), parent)), {}).get("qu_id_stock")
+        if str(unit) in lost:
+            steps.append(f"empty the parent_product of {_ref(r.removed)} with product_update")
+    return steps
+
+
 def _conversion_problem(r: _Records, clash: list[dict], missing: list[dict]) -> str:
     """The reason the unit conversions of the product to remove cannot move, with the way out.
 
@@ -302,16 +364,18 @@ def _conversion_problem(r: _Records, clash: list[dict], missing: list[dict]) -> 
     """
     meals = _meal_plan_units(r)
     steps = [meals] if meals else []
+    steps += _records_in_own_units(r)
     if missing:  # only those to the stock unit: another could change a unit that is known already
         steps.append(
-            f"give {_ref(r.kept)} {r.sizes(missing)}, with entity_create on "
-            "quantity_unit_conversions"
+            f"give {_ref(r.kept)} {r.sizes(missing)}, with product_set_unit_conversion on "
+            f"product {r.kept['id']}"
         )
-    # An inverse is deleted along
-    own = {frozenset(_pair(c)): c["id"] for c in reversed(r.conversions)}
+    # An inverse is removed along
+    own = {frozenset(_pair(c)): _pair(c) for c in reversed(r.conversions)}
+    pairs = ", ".join(f"from_unit {a} to_unit {b}" for a, b in sorted(own.values()))
     steps.append(
-        f"delete those of {_ref(r.removed)}, with entity_delete on quantity_unit_conversions "
-        f"{', '.join(map(str, sorted(own.values())))}"
+        f"remove those of {_ref(r.removed)}, with product_remove_unit_conversion on product "
+        f"{r.removed['id']}: {pairs}"
     )
     return (
         f"{_ref(r.removed)} has unit conversions of its own ({r.sizes(r.conversions)}), which "
