@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.3] - 2026-12-29
 
 ### Added
 
@@ -13,8 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `shopping_list_rename`, `product_set_unit_conversion` and `product_remove_unit_conversion`,
   `meal_plan_section_create` and `meal_plan_section_delete`, and `equipment_delete`. A conversion
   that an amount of the product or the stock unit of its parent product still needs is not
-  removed, and the entries of a deleted meal plan
-  section are taken out of it first, so that Grocy's meal plan page still shows them
+  removed, and the entries of a deleted meal plan section are taken out of it first, so that
+  Grocy's meal plan page still shows them
 
 ### Changed
 
